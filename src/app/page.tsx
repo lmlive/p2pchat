@@ -3,7 +3,7 @@
 
 import type Peer from 'peerjs';
 import type { DataConnection, MediaConnection } from 'peerjs';
-import React, { useState, useEffect, useRef, useCallback }_ from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ConnectionPanel } from '@/components/ConnectionPanel';
 import { ChatWindow } from '@/components/ChatWindow';
 import { CallModal } from '@/components/CallModal';
@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { MessageSquare, Users, Wind, Wifi, WifiOff } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { Message, PeerJSConfig } from '@/types';
+import { Toaster } from '@/components/ui/toaster';
 
 const DEFAULT_PEERJS_CONFIG: PeerJSConfig = {
   host: '0.peerjs.com', // Default public PeerJS server
@@ -443,3 +444,4 @@ export default function BreezeChatPage() {
     </div>
   );
 }
+

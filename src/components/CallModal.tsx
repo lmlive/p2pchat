@@ -5,7 +5,7 @@ import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Mic, MicOff, Video as VideoIcon, VideoOff as VideoOffIcon, PhoneOff, Minimize2, Maximize2, PictureInPicture } from 'lucide-react';
+import { Mic, MicOff, Video as VideoIcon, VideoOff as VideoOffIcon, PhoneOff, Minimize2, Maximize2, PictureInPicture, UserCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface CallModalProps {
@@ -36,8 +36,15 @@ export const CallModal: React.FC<CallModalProps> = ({
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const [isPiPActive, setIsPiPActive] = useState(false);
-  const [isFullScreen, setIsFullScreen] = useState(false); // Simplified: only for remote video
+  const [isFullScreen, setIsFullScreen] = useState(false);
   const modalContentRef = useRef<HTMLDivElement>(null);
+  const [pipEnabledByBrowser, setPipEnabledByBrowser] = useState(false);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      setPipEnabledByBrowser(document.pictureInPictureEnabled);
+    }
+  }, []);
 
   useEffect(() => {
     if (localVideoRef.current && localStream) {
@@ -52,44 +59,56 @@ export const CallModal: React.FC<CallModalProps> = ({
   }, [remoteStream]);
 
   const handleTogglePiP = async () => {
-    if (!remoteVideoRef.current) return;
-    if (document.pictureInPictureElement) {
-      await document.exitPictureInPicture();
-      setIsPiPActive(false);
-    } else if (document.pictureInPictureEnabled && remoteVideoRef.current.readyState >= HTMLMediaElement.HAVE_METADATA) {
-      await remoteVideoRef.current.requestPictureInPicture();
-      setIsPiPActive(true);
+    if (typeof document === 'undefined' || !remoteVideoRef.current || !pipEnabledByBrowser) return;
+    
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+        setIsPiPActive(false);
+      } else if (remoteVideoRef.current.readyState >= HTMLMediaElement.HAVE_METADATA) {
+        await remoteVideoRef.current.requestPictureInPicture();
+        setIsPiPActive(true);
+      }
+    } catch (error) {
+      console.error("PiP Error:", error);
+      // Optionally, provide user feedback here
     }
   };
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    const videoElement = remoteVideoRef.current;
     const pipListener = () => {
       setIsPiPActive(!!document.pictureInPictureElement);
     };
-    if (remoteVideoRef.current) {
-        remoteVideoRef.current.addEventListener('enterpictureinpicture', pipListener);
-        remoteVideoRef.current.addEventListener('leavepictureinpicture', pipListener);
+
+    if (videoElement && pipEnabledByBrowser) {
+      videoElement.addEventListener('enterpictureinpicture', pipListener);
+      videoElement.addEventListener('leavepictureinpicture', pipListener);
     }
     return () => {
-        if (remoteVideoRef.current) {
-            remoteVideoRef.current.removeEventListener('enterpictureinpicture', pipListener);
-            remoteVideoRef.current.removeEventListener('leavepictureinpicture', pipListener);
-        }
+      if (videoElement && pipEnabledByBrowser) {
+        videoElement.removeEventListener('enterpictureinpicture', pipListener);
+        videoElement.removeEventListener('leavepictureinpicture', pipListener);
+      }
     };
-  }, [remoteStream]); // Re-attach if remoteStream changes
+  }, [remoteStream, pipEnabledByBrowser]);
 
   const handleToggleFullScreen = () => {
-    if (!remoteVideoRef.current) return;
+    if (typeof document === 'undefined' || !remoteVideoRef.current) return;
 
     if (document.fullscreenElement) {
-      document.exitFullscreen();
+      document.exitFullscreen().catch(err => console.error("Exit fullscreen error:", err));
       setIsFullScreen(false);
     } else {
-      remoteVideoRef.current.requestFullscreen().then(() => setIsFullScreen(true)).catch(err => console.error("Fullscreen error:", err));
+      remoteVideoRef.current.requestFullscreen().then(() => setIsFullScreen(true)).catch(err => console.error("Request fullscreen error:", err));
     }
   };
   
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+
     const fsListener = () => setIsFullScreen(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', fsListener);
     return () => document.removeEventListener('fullscreenchange', fsListener);
@@ -160,7 +179,7 @@ export const CallModal: React.FC<CallModalProps> = ({
                 <span className="ml-2 hidden sm:inline">{isLocalVideoOff ? 'Show Video' : 'Hide Video'}</span>
               </Button>
             )}
-            {!isVoiceCall && document.pictureInPictureEnabled && (
+            {!isVoiceCall && pipEnabledByBrowser && (
               <Button variant="outline" onClick={handleTogglePiP} disabled={!remoteStream}>
                 <PictureInPicture className="h-5 w-5" />
                 <span className="ml-2 hidden sm:inline">{isPiPActive ? 'Exit PiP' : 'PiP'}</span>
@@ -182,3 +201,4 @@ export const CallModal: React.FC<CallModalProps> = ({
     </Dialog>
   );
 };
+
