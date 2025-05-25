@@ -8,6 +8,7 @@ import { ConnectionPanel } from '@/components/ConnectionPanel';
 import { ChatWindow } from '@/components/ChatWindow';
 import { CallModal } from '@/components/CallModal';
 import { Button } from '@/components/ui/button';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { useToast } from "@/hooks/use-toast";
 import { MessageSquare, Users, Wind, Wifi, WifiOff } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -17,9 +18,9 @@ import { Toaster } from '@/components/ui/toaster';
 const DEFAULT_PEERJS_CONFIG: PeerJSConfig = {
   host: '0.peerjs.com', // Default public PeerJS server
   port: 443,
-  path: '/peerjs',
+  path: '/', 
   secure: true,
-  key: 'peerjs', // Default key for public server, often not needed explicitly for connection.
+  key: 'peerjs', 
 };
 
 export default function BreezeChatPage() {
@@ -64,29 +65,32 @@ export default function BreezeChatPage() {
     setIsPeerInitialized(false);
     setIsPeerDisconnected(false);
     setMyPeerId(null);
+    setConnectionError(null); // Clear error on new initialization attempt
 
     try {
-      // Dynamically import PeerJS to ensure it's client-side
       const PeerJs = (await import('peerjs')).default;
-      const newPeer = new PeerJs(undefined, { // Let PeerServer assign an ID or provide one
+      const peerOptions: Peer.PeerJSOption = {
         host: config.host,
         port: config.port,
         path: config.path,
         secure: config.secure,
-        key: config.key || 'peerjs', // Provide default key if undefined
-        debug: 2 // 0: none, 1: errors, 2: warnings, 3: all
-      });
+        debug: 2 
+      };
+      peerOptions.key = config.key || 'peerjs';
+
+      const newPeer = new PeerJs(undefined, peerOptions);
 
       newPeer.on('open', (id) => {
         setMyPeerId(id);
         setIsPeerInitialized(true);
         setIsPeerDisconnected(false);
+        setConnectionError(null); 
         toast({ title: "PeerJS Connected", description: `Your ID: ${id}` });
       });
 
       newPeer.on('connection', (dataConn) => {
-        if (connRef.current && connRef.current.open) { // Already connected to someone
-            dataConn.close(); // Reject new connection
+        if (connRef.current && connRef.current.open) { 
+            dataConn.close(); 
             return;
         }
         connRef.current = dataConn;
@@ -128,34 +132,47 @@ export default function BreezeChatPage() {
             mediaConn.close();
           }
         } else {
-          mediaConn.close(); // Reject call
+          mediaConn.close(); 
         }
       });
 
       newPeer.on('disconnected', () => {
-        toast({ title: "PeerJS Disconnected", description: "Disconnected from PeerJS server. Attempting to reconnect...", variant: "destructive" });
+        toast({ title: "PeerJS Disconnected", description: "Disconnected from PeerJS server. You can try reconnecting.", variant: "destructive" });
         setIsPeerDisconnected(true);
-        // peerRef.current?.reconnect(); // PeerJS handles this internally based on its logic. Manual prompt can be added too.
+        // Don't automatically try to reconnect here; let user initiate or use onReconnectPeer
       });
+
       newPeer.on('error', (err) => {
         console.error("PeerJS Error: ", err);
+        let displayError = err.message;
         if (err.type === 'peer-unavailable') {
-            setConnectionError(`Peer ${connectedRemotePeerId || 'unknown'} is unavailable.`);
-            setIsConnecting(false);
-        } else if (err.type === 'network') {
-             toast({ title: "Network Error", description: "Lost connection to PeerJS server.", variant: "destructive" });
-             setIsPeerDisconnected(true);
-        } else {
-            toast({ title: "PeerJS Error", description: err.message, variant: "destructive" });
+            displayError = `Peer ${connectedRemotePeerId || 'unknown'} is unavailable.`;
+            setIsConnecting(false); // Important if this happens during an attempt to connect
+        } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'unavailable-id' || err.type === 'browser-incompatible') {
+             const specificError = err.type === 'unavailable-id' ? "ID already taken or invalid." : 
+                                   err.type === 'browser-incompatible' ? "Browser not supported for WebRTC." :
+                                   "Lost connection to PeerJS server.";
+             displayError = specificError;
+             setIsPeerDisconnected(true); // Assume disconnected if server/network error
         }
-        // Potentially call handleDisconnect here if it's a critical peer error
+        
+        setConnectionError(displayError);
+        toast({ title: "PeerJS Error", description: displayError, variant: "destructive" });
+
+        // If it's a critical error that means PeerJS itself is not functional, mark as not initialized
+        if (['server-error', 'socket-error', 'browser-incompatible', 'webrtc'].includes(err.type)) {
+            setIsPeerInitialized(false); // Forces re-init if user tries to reconnect
+        }
       });
       peerRef.current = newPeer;
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to initialize PeerJS:", error);
-      toast({ title: "Initialization Error", description: "Could not initialize PeerJS.", variant: "destructive" });
+      const initErrorMsg = `Could not initialize PeerJS: ${error.message || String(error)}`;
+      toast({ title: "Initialization Error", description: initErrorMsg, variant: "destructive" });
+      setConnectionError(initErrorMsg);
+      setIsPeerInitialized(false); // Ensure it's marked as not initialized
     }
-  }, [addMessage, toast]);
+  }, [addMessage, toast, connectedRemotePeerId]);
 
   useEffect(() => {
     initializePeer(peerJSConfig);
@@ -163,25 +180,34 @@ export default function BreezeChatPage() {
       localStreamRef.current?.getTracks().forEach(track => track.stop());
       peerRef.current?.destroy();
     };
-  }, [initializePeer, peerJSConfig]); // Re-initialize if config changes. Initial call moved to this effect.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peerJSConfig]); 
 
   const handlePeerJSConfigChange = (newConfig: Partial<PeerJSConfig>) => {
     setPeerJSConfig(prev => ({...prev, ...newConfig}));
-    // Re-initialization will be handled by the useEffect watching peerJSConfig
   };
   
   const handleReconnectPeer = () => {
-    if (peerRef.current && peerRef.current.disconnected) {
+    if (peerRef.current && peerRef.current.disconnected && !peerRef.current.destroyed) {
+      toast({title: "Reconnecting", description: "Attempting to reconnect to PeerJS server..."});
+      setConnectionError(null); // Clear old errors
       peerRef.current.reconnect();
+    } else if (!peerRef.current || peerRef.current.destroyed) {
+      toast({title: "Re-initializing", description: "Peer object not available, re-initializing..."});
+      setConnectionError(null);
+      initializePeer(peerJSConfig); // This will create a new Peer instance
+    } else if (isPeerInitialized && !isPeerDisconnected) {
+       toast({title: "Already Connected", description: "PeerJS seems to be connected."});
     } else {
-      // If peer doesn't exist or not in a state to reconnect, re-initialize
-      initializePeer(peerJSConfig);
+      toast({title: "Reconnection Attempt", description: "Trying to establish connection..."});
+      setConnectionError(null);
+      initializePeer(peerJSConfig); // Fallback to re-initialize if state is unclear
     }
   };
 
   const connectToPeer = (remoteId: string) => {
-    if (!peerRef.current || !myPeerId) {
-      setConnectionError("PeerJS not initialized. Please wait.");
+    if (!peerRef.current || !myPeerId || !isPeerInitialized) {
+      setConnectionError("PeerJS not initialized or disconnected. Please wait or reconnect to the PeerJS server.");
       return;
     }
     if (remoteId === myPeerId) {
@@ -191,6 +217,10 @@ export default function BreezeChatPage() {
 
     setIsConnecting(true);
     setConnectionError(null);
+
+    if (connRef.current) {
+        connRef.current.close();
+    }
 
     const dataConn = peerRef.current.connect(remoteId, { reliable: true });
     if (!dataConn) {
@@ -218,23 +248,27 @@ export default function BreezeChatPage() {
         }
     });
     dataConn.on('close', () => handleDisconnect(false, "Connection closed by peer."));
-    dataConn.on('error', (err) => handleDisconnect(false, `Connection error: ${err.message}`));
+    dataConn.on('error', (err) => {
+        const errMsg = `Connection error with ${remoteId}: ${err.message}`;
+        setConnectionError(errMsg);
+        handleDisconnect(false, `Connection error: ${err.message}`);
+        setIsConnecting(false); 
+    });
   };
 
   const handleDisconnect = (isInitiator: boolean = true, reason?: string) => {
     if (isInitiator && connRef.current) connRef.current.close();
-    if (isInitiator && callRef.current) callRef.current.close();
+    if (isInitiator && callRef.current) callRef.current.close(); 
     
+    if (callRef.current || isCallInProgress) endCall(isInitiator, "Disconnected from peer"); 
+
     setConnectedRemotePeerId(null);
     connRef.current = null;
-    callRef.current = null;
-    setRemoteStream(null);
-    localStreamRef.current?.getTracks().forEach(track => track.stop());
-    localStreamRef.current = null;
-    setIsCallModalOpen(false);
-    setIsCallInProgress(false);
-    setMessages(prev => [...prev, {id: Date.now().toString(), senderId: 'system', type: 'system', content: reason || "Disconnected.", timestamp: Date.now()}]);
+    
+    const disconnectMessage = reason || "Disconnected.";
+    addMessage({id: Date.now().toString(), senderId: 'system', type: 'system', content: disconnectMessage, timestamp: Date.now()});
     toast({ title: "Disconnected", description: reason || "" });
+    if (isMobile) setActiveMobileView('connect');
   };
 
   const sendMessage = (text: string) => {
@@ -262,13 +296,13 @@ export default function BreezeChatPage() {
         fileName: file.name,
         fileSize: file.size,
         fileType: file.type,
-        fileData: fileData, // Send ArrayBuffer
+        fileData: fileData, 
         timestamp: Date.now(),
         status: 'sending',
       };
-      setMessages(prev => [...prev, {...message, fileUrl: URL.createObjectURL(file) }]); // Show local preview
+      setMessages(prev => [...prev, {...message, fileUrl: URL.createObjectURL(file) }]); 
       try {
-        connRef.current.send(message); // Send the whole message object
+        connRef.current.send(message); 
         updateMessageStatus(message.id, 'sent');
         toast({ title: "File Sent", description: `${file.name} sent.` });
       } catch (error) {
@@ -300,7 +334,7 @@ export default function BreezeChatPage() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video, audio: true });
       localStreamRef.current = stream;
-      setIsLocalVideoOff(!video); // If starting voice call, video is "off"
+      setIsLocalVideoOff(!video); 
       setIsMicMuted(false);
 
       const mediaConn = peerRef.current.call(connectedRemotePeerId, stream, { metadata: { isVoiceCall: !video } });
@@ -335,7 +369,7 @@ export default function BreezeChatPage() {
     if (localStreamRef.current) {
       const videoEnabled = localStreamRef.current.getVideoTracks().some(track => track.enabled);
       localStreamRef.current.getVideoTracks().forEach(track => track.enabled = !videoEnabled);
-      setIsLocalVideoOff(videoEnabled); // if it was enabled, it's now off
+      setIsLocalVideoOff(videoEnabled); 
     }
   };
 
@@ -357,8 +391,8 @@ export default function BreezeChatPage() {
           </div>
         )}
          <div className="flex items-center text-sm">
-          {isPeerInitialized ? <Wifi className="h-5 w-5 text-green-500 mr-1"/> : <WifiOff className="h-5 w-5 text-red-500 mr-1"/>}
-          {isPeerInitialized ? "Online" : "Offline"}
+          {isPeerInitialized && !isPeerDisconnected ? <Wifi className="h-5 w-5 text-green-500 mr-1"/> : <WifiOff className="h-5 w-5 text-red-500 mr-1"/>}
+          {isPeerInitialized && !isPeerDisconnected ? "Online" : "Offline"}
         </div>
       </div>
     </header>
@@ -381,10 +415,10 @@ export default function BreezeChatPage() {
                 peerJSConfig={peerJSConfig}
                 onPeerJSConfigChange={handlePeerJSConfigChange}
                 onReconnectPeer={handleReconnectPeer}
-                isPeerDisconnected={isPeerDisconnected}
+                isPeerDisconnected={isPeerDisconnected || !isPeerInitialized}
               />
             )}
-            {activeMobileView === 'chat' && (
+            {activeMobileView === 'chat' && connectedRemotePeerId && (
               <ChatWindow
                 messages={messages}
                 myPeerId={myPeerId}
@@ -395,6 +429,18 @@ export default function BreezeChatPage() {
                 onStartVideoCall={() => startCall(true)}
                 isCallInProgress={isCallInProgress}
               />
+            )}
+             {activeMobileView === 'chat' && !connectedRemotePeerId && (
+                 <Card className="h-full flex flex-col items-center justify-center text-center m-4">
+                    <CardHeader>
+                    <Users className="h-16 w-16 mx-auto text-muted-foreground" />
+                    <CardTitle>No Active Chat</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                    <p className="text-muted-foreground">Connect to a peer to start chatting or switch to the Connection panel.</p>
+                    <Button onClick={() => setActiveMobileView('connect')} className="mt-4">Go to Connection Panel</Button>
+                    </CardContent>
+                </Card>
             )}
           </div>
         ) : (
@@ -410,20 +456,32 @@ export default function BreezeChatPage() {
                 peerJSConfig={peerJSConfig}
                 onPeerJSConfigChange={handlePeerJSConfigChange}
                 onReconnectPeer={handleReconnectPeer}
-                isPeerDisconnected={isPeerDisconnected}
+                isPeerDisconnected={isPeerDisconnected || !isPeerInitialized}
               />
             </div>
             <div className="w-full md:w-2/3 lg:w-3/4 p-0 md:p-4 flex flex-col">
-              <ChatWindow
-                messages={messages}
-                myPeerId={myPeerId}
-                connectedRemotePeerId={connectedRemotePeerId}
-                onSendMessage={sendMessage}
-                onSendFile={sendFile}
-                onStartVoiceCall={() => startCall(false)}
-                onStartVideoCall={() => startCall(true)}
-                isCallInProgress={isCallInProgress}
-              />
+              {connectedRemotePeerId ? (
+                <ChatWindow
+                  messages={messages}
+                  myPeerId={myPeerId}
+                  connectedRemotePeerId={connectedRemotePeerId}
+                  onSendMessage={sendMessage}
+                  onSendFile={sendFile}
+                  onStartVoiceCall={() => startCall(false)}
+                  onStartVideoCall={() => startCall(true)}
+                  isCallInProgress={isCallInProgress}
+                />
+              ) : (
+                 <Card className="h-full flex flex-col items-center justify-center text-center m-4">
+                    <CardHeader>
+                    <Users className="h-16 w-16 mx-auto text-muted-foreground" />
+                    <CardTitle>No Active Chat</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                    <p className="text-muted-foreground">Connect to a peer using the panel on the left to start chatting.</p>
+                    </CardContent>
+                </Card>
+              )}
             </div>
           </>
         )}
