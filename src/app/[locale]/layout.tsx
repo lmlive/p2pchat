@@ -36,7 +36,7 @@ export default function LocaleLayout({
   }
   
   return (
-    <I18nProviderClient locale={localeToUse}>
+    <I18nProviderClient locale={localeToUse} key={localeToUse}>
       {children}
     </I18nProviderClient>
   );
