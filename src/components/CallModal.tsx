@@ -7,13 +7,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Button } from '@/components/ui/button';
 import { Mic, MicOff, Video as VideoIcon, VideoOff as VideoOffIcon, PhoneOff, Minimize2, Maximize2, PictureInPicture, UserCircle2, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/locales/client';
 
 interface CallModalProps {
   isOpen: boolean;
   isVoiceCall: boolean;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
-  onClose: () => void; // This should trigger ending the call
+  onClose: () => void; 
   onToggleMic: () => void;
   onToggleVideo: () => void;
   isMicMuted: boolean;
@@ -47,6 +48,7 @@ export const CallModal: React.FC<CallModalProps> = ({
   isLocalVideoOff,
   peerName,
 }) => {
+  const t = useI18n();
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const [isPiPActive, setIsPiPActive] = useState(false);
@@ -103,7 +105,7 @@ export const CallModal: React.FC<CallModalProps> = ({
     if (typeof document === 'undefined' || !remoteVideoRef.current || !pipEnabledByBrowser) return;
     
     try {
-      if (document.pictureInPictureElement === remoteVideoRef.current) { // Check if THIS element is in PiP
+      if (document.pictureInPictureElement === remoteVideoRef.current) { 
         await document.exitPictureInPicture();
         setIsPiPActive(false);
       } else if (remoteVideoRef.current.readyState >= HTMLMediaElement.HAVE_METADATA) {
@@ -131,7 +133,6 @@ export const CallModal: React.FC<CallModalProps> = ({
         videoElement.removeEventListener('enterpictureinpicture', onEnterPiP);
         videoElement.removeEventListener('leavepictureinpicture', onLeavePiP);
       }
-       // Ensure PiP is exited if modal closes and PiP was initiated by this modal
       if (document.pictureInPictureElement === videoElement && isOpen === false) {
         document.exitPictureInPicture().catch(console.error);
       }
@@ -140,7 +141,7 @@ export const CallModal: React.FC<CallModalProps> = ({
 
 
   const handleToggleFullScreen = () => {
-    if (typeof document === 'undefined' || !modalContentRef.current) return; // Use modalContentRef for fullscreen
+    if (typeof document === 'undefined' || !modalContentRef.current) return; 
 
     const elem = modalContentRef.current;
 
@@ -160,13 +161,14 @@ export const CallModal: React.FC<CallModalProps> = ({
     return () => document.removeEventListener('fullscreenchange', fsListener);
   }, []);
 
+  const displayName = peerName || t('call_modal.peer_display_name_fallback');
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent 
         ref={modalContentRef}
         className={cn(
-          "max-w-3xl p-0 data-[state=open]:animate-none data-[state=closed]:animate-none transition-all duration-300 outline-none", // Added outline-none for better fullscreen
+          "max-w-3xl p-0 data-[state=open]:animate-none data-[state=closed]:animate-none transition-all duration-300 outline-none", 
           isVoiceCall ? "sm:max-w-md" : "aspect-video",
           isFullScreen && !isVoiceCall ? "fixed inset-0 w-full h-full max-w-full rounded-none border-none" : ""
         )}
@@ -175,8 +177,8 @@ export const CallModal: React.FC<CallModalProps> = ({
         <div className="relative flex flex-col h-full bg-card text-card-foreground overflow-hidden rounded-lg">
           <DialogHeader className={cn("p-4 border-b flex-row justify-between items-center", isFullScreen && !isVoiceCall ? "absolute top-0 left-0 right-0 z-10 bg-gradient-to-b from-black/50 to-transparent text-white" : "")}>
             <div>
-              <DialogTitle>{isVoiceCall ? 'Voice Call' : 'Video Call'} with {peerName || 'Peer'}</DialogTitle>
-              {remoteStream ? <DialogDescription>In call</DialogDescription> : <DialogDescription>Connecting...</DialogDescription>}
+              <DialogTitle>{isVoiceCall ? t('call_modal.voice_call_with', {peerName: displayName}) : t('call_modal.video_call_with', {peerName: displayName})}</DialogTitle>
+              {remoteStream ? <DialogDescription>{t('call_modal.status.in_call')}</DialogDescription> : <DialogDescription>{t('call_modal.status.connecting')}</DialogDescription>}
             </div>
             {remoteStream && (
               <div className={cn("flex items-center text-sm", isFullScreen && !isVoiceCall ? "text-white/80" : "text-muted-foreground")}>
@@ -190,7 +192,7 @@ export const CallModal: React.FC<CallModalProps> = ({
             {isVoiceCall ? (
               <div className="text-center">
                 <UserCircle2 className="h-24 w-24 mx-auto text-muted-foreground mb-4" data-ai-hint="avatar user" />
-                <p className="text-xl font-semibold">{peerName || 'Peer'}</p>
+                <p className="text-xl font-semibold">{displayName}</p>
               </div>
             ) : (
               <>
@@ -209,7 +211,7 @@ export const CallModal: React.FC<CallModalProps> = ({
                     muted
                     className={cn(
                         "absolute w-1/4 max-w-[160px] aspect-video bg-black border-2 border-background rounded-md shadow-lg transition-all",
-                        isFullScreen ? "bottom-20 right-4" : "top-4 right-4" // Adjusted bottom for fullscreen controls
+                        isFullScreen ? "bottom-20 right-4" : "top-4 right-4" 
                     )}
                     data-ai-hint="self view video"
                   />
@@ -224,29 +226,29 @@ export const CallModal: React.FC<CallModalProps> = ({
           )}>
             <Button variant="outline" onClick={onToggleMic} className={cn(isMicMuted ? "bg-destructive hover:bg-destructive/90 text-destructive-foreground" : "", isFullScreen && !isVoiceCall ? "bg-white/20 hover:bg-white/30 border-white/30 text-white" : "")}>
               {isMicMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-              <span className="ml-2 hidden sm:inline">{isMicMuted ? 'Unmute' : 'Mute'}</span>
+              <span className="ml-2 hidden sm:inline">{isMicMuted ? t('call_modal.button.unmute') : t('call_modal.button.mute')}</span>
             </Button>
             {!isVoiceCall && (
               <Button variant="outline" onClick={onToggleVideo} className={cn(isLocalVideoOff ? "bg-destructive hover:bg-destructive/90 text-destructive-foreground" : "", isFullScreen ? "bg-white/20 hover:bg-white/30 border-white/30 text-white" : "")}>
                 {isLocalVideoOff ? <VideoOffIcon className="h-5 w-5" /> : <VideoIcon className="h-5 w-5" />}
-                <span className="ml-2 hidden sm:inline">{isLocalVideoOff ? 'Show Video' : 'Hide Video'}</span>
+                <span className="ml-2 hidden sm:inline">{isLocalVideoOff ? t('call_modal.button.show_video') : t('call_modal.button.hide_video')}</span>
               </Button>
             )}
             {!isVoiceCall && pipEnabledByBrowser && (
               <Button variant="outline" onClick={handleTogglePiP} disabled={!remoteStream} className={cn(isFullScreen ? "bg-white/20 hover:bg-white/30 border-white/30 text-white" : "")}>
                 <PictureInPicture className="h-5 w-5" />
-                <span className="ml-2 hidden sm:inline">{isPiPActive ? 'Exit PiP' : 'PiP'}</span>
+                <span className="ml-2 hidden sm:inline">{isPiPActive ? t('call_modal.button.exit_pip') : t('call_modal.button.pip')}</span>
               </Button>
             )}
              {!isVoiceCall && (
               <Button variant="outline" onClick={handleToggleFullScreen} disabled={!remoteStream} className={cn(isFullScreen ? "bg-white/20 hover:bg-white/30 border-white/30 text-white" : "")}>
                 {isFullScreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
-                <span className="ml-2 hidden sm:inline">{isFullScreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+                <span className="ml-2 hidden sm:inline">{isFullScreen ? t('call_modal.button.exit_fullscreen') : t('call_modal.button.fullscreen')}</span>
               </Button>
             )}
             <Button variant="destructive" onClick={onClose} className={cn(isFullScreen && !isVoiceCall ? "bg-red-600/80 hover:bg-red-500/90 border-red-500/50 text-white" : "")}>
               <PhoneOff className="h-5 w-5" />
-              <span className="ml-2 hidden sm:inline">End Call</span>
+              <span className="ml-2 hidden sm:inline">{t('call_modal.button.end_call')}</span>
             </Button>
           </DialogFooter>
         </div>
@@ -254,4 +256,3 @@ export const CallModal: React.FC<CallModalProps> = ({
     </Dialog>
   );
 };
-

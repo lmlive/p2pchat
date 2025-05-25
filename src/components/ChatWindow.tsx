@@ -10,11 +10,12 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Paperclip, SendHorizontal, Phone, Video, Mic, Square, UserCircle2, AlertTriangle, CheckCircle2, PlayCircle, PauseCircle, Volume2 } from 'lucide-react';
+import { Paperclip, SendHorizontal, Phone, Video, Mic, Square, UserCircle2, AlertTriangle, CheckCircle2, PlayCircle, PauseCircle } from 'lucide-react';
 import type { Message } from '@/types';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/locales/client';
 
 interface ChatWindowProps {
   messages: Message[];
@@ -55,6 +56,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   onStartVideoCall,
   isCallInProgress,
 }) => {
+  const t = useI18n();
   const [inputText, setInputText] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -63,11 +65,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [isRecording, setIsRecording] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
-  const [recordingDuration, setRecordingDuration] = useState(0); // in seconds
+  const [recordingDuration, setRecordingDuration] = useState(0); 
   const recordingTimerRef = useRef<NodeJS.Timeout | null>(null);
   const recordingStartTimeRef = useRef<number | null>(null);
   
-  // Refs for audio players
   const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
 
@@ -91,7 +92,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files && event.target.files[0]) {
       onSendFile(event.target.files[0]);
-      event.target.value = ''; // Reset file input
+      event.target.value = ''; 
     }
   };
 
@@ -113,7 +114,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         onSendVoiceMessage(audioBlob, recordingDuration);
         
         audioChunksRef.current = [];
-        stream.getTracks().forEach(track => track.stop()); // Stop microphone access
+        stream.getTracks().forEach(track => track.stop()); 
       };
 
       mediaRecorderRef.current.start();
@@ -125,10 +126,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           setRecordingDuration(Math.floor((Date.now() - recordingStartTimeRef.current) / 1000));
         }
       }, 1000);
-      toast({ title: "Recording Started", description: "Tap the stop button to send." });
+      toast({ title: t('chat_window.toast.recording_started'), description: t('chat_window.toast.recording_started.description') });
     } catch (err) {
       console.error("Error starting recording:", err);
-      toast({ title: "Recording Error", description: "Could not start recording. Check microphone permissions.", variant: "destructive" });
+      toast({ title: t('chat_window.toast.recording_error'), description: t('chat_window.toast.recording_error.description'), variant: "destructive" });
       setIsRecording(false);
       if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
     }
@@ -141,8 +142,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
       recordingTimerRef.current = null;
       recordingStartTimeRef.current = null;
-      // Duration is already set, will be passed in onSendVoiceMessage
-      toast({ title: "Recording Stopped", description: "Sending voice message..." });
+      toast({ title: t('chat_window.toast.recording_stopped'), description: t('chat_window.toast.recording_stopped.description') });
     }
   };
 
@@ -154,17 +154,15 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       audio.pause();
       setPlayingAudioId(null);
     } else {
-      // Pause any other playing audio
       if (playingAudioId && audioRefs.current[playingAudioId]) {
         audioRefs.current[playingAudioId]?.pause();
       }
-      audio.src = audioUrl; // Ensure src is set
+      audio.src = audioUrl; 
       audio.play().then(() => setPlayingAudioId(msgId)).catch(e => console.error("Error playing audio:", e));
     }
   };
 
   useEffect(() => {
-    // Cleanup for audio elements when component unmounts or messages change
     return () => {
       Object.values(audioRefs.current).forEach(audio => {
         if (audio) {
@@ -175,7 +173,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         }
       });
     };
-  }, [messages]);
+  }, []);
 
 
   const renderMessageContent = (msg: Message) => {
@@ -194,7 +192,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             </div>
             {msg.fileUrl && (
               <Button asChild variant="outline" size="sm">
-                <a href={msg.fileUrl} download={msg.fileName}>Download</a>
+                <a href={msg.fileUrl} download={msg.fileName}>{t('chat_window.file.download')}</a>
               </Button>
             )}
           </div>
@@ -205,36 +203,36 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
              <audio 
               ref={el => audioRefs.current[msg.id] = el} 
               onEnded={() => setPlayingAudioId(null)}
-              onPause={() => { if (audioRefs.current[msg.id]?.currentTime === audioRefs.current[msg.id]?.duration) setPlayingAudioId(null); }} // Handles manual pause at end
-              className="hidden" // Actual audio element is hidden
+              onPause={() => { if (audioRefs.current[msg.id]?.currentTime === audioRefs.current[msg.id]?.duration) setPlayingAudioId(null); }}
+              className="hidden"
              />
             <Button variant="ghost" size="icon" onClick={() => togglePlayPause(msg.id, msg.fileUrl)} className="p-1 h-8 w-8">
               {playingAudioId === msg.id ? <PauseCircle className="h-5 w-5" /> : <PlayCircle className="h-5 w-5" />}
             </Button>
             <div className="text-sm">
-              Voice Message
+              {t('chat_window.voice_message')}
               {msg.duration !== undefined && (
-                <span className="text-xs text-muted-foreground ml-2">({formatAudioDuration(msg.duration)})</span>
+                <span className="text-xs text-muted-foreground ml-2">{t('chat_window.voice_message.duration', {duration: formatAudioDuration(msg.duration)})}</span>
               )}
             </div>
-             {/* Optional: Add a simple progress bar or waveform later */}
           </div>
         );
       case 'system':
-         return <p className="text-xs italic text-muted-foreground">{msg.content}</p>;
+         return <p className="text-xs italic text-muted-foreground">{msg.content}</p>; // System messages might be harder to translate directly
       case 'call-start':
-        return <p className="text-xs italic text-muted-foreground">{msg.senderId === 'me' ? 'You started' : `${msg.peerName || 'Peer'} started`} a {msg.isVoiceCall ? 'voice' : 'video'} call.</p>;
+        const callType = msg.isVoiceCall ? t('chat_window.system_message.call_type_voice') : t('chat_window.system_message.call_type_video');
+        return <p className="text-xs italic text-muted-foreground">{msg.senderId === 'me' ? t('chat_window.system_message.call_start_by_you', {callType}) : t('chat_window.system_message.call_start_by_peer', {peerName: msg.peerName || 'Peer', callType})}</p>;
       case 'call-end':
-        return <p className="text-xs italic text-muted-foreground">Call ended.</p>;
+        return <p className="text-xs italic text-muted-foreground">{t('chat_window.system_message.call_end')}</p>;
       default:
         return null;
     }
   };
   
   const getMessageStatusIcon = (status?: Message['status']) => {
-    if (status === 'sending') return <AlertTriangle className="h-3 w-3 text-yellow-500" />;
-    if (status === 'failed') return <AlertTriangle className="h-3 w-3 text-destructive" />;
-    if (status === 'sent' || status === 'delivered') return <CheckCircle2 className="h-3 w-3 text-green-500" />;
+    if (status === 'sending') return <AlertTriangle className="h-3 w-3 text-yellow-500" title={t('chat_window.message_status.sending')} />;
+    if (status === 'failed') return <AlertTriangle className="h-3 w-3 text-destructive" title={t('chat_window.message_status.failed')} />;
+    if (status === 'sent' || status === 'delivered') return <CheckCircle2 className="h-3 w-3 text-green-500" title={t('chat_window.message_status.sent')} />;
     return null;
   }
 
@@ -243,10 +241,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       <Card className="h-full flex flex-col items-center justify-center text-center">
         <CardHeader>
           <UserCircle2 className="h-16 w-16 mx-auto text-muted-foreground" />
-          <CardTitle>No Active Chat</CardTitle>
+          <CardTitle>{t('chat_window.no_active_chat.title')}</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-muted-foreground">Connect to a peer to start chatting.</p>
+          <p className="text-muted-foreground">{t('chat_window.no_active_chat.description')}</p>
         </CardContent>
       </Card>
     );
@@ -258,12 +256,12 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Avatar>
-              <AvatarImage src={`https://placehold.co/40x40.png?text=${getInitials(connectedRemotePeerId)}`} alt="Remote Peer" data-ai-hint="abstract avatar" />
+              <AvatarImage src={`https://placehold.co/40x40.png?text=${getInitials(connectedRemotePeerId)}`} alt={t('chat_window.remote_peer')} data-ai-hint="abstract avatar" />
               <AvatarFallback>{getInitials(connectedRemotePeerId)}</AvatarFallback>
             </Avatar>
             <div>
-                <CardTitle className="text-lg">{connectedRemotePeerId || 'Remote Peer'}</CardTitle>
-                <p className="text-xs text-green-500">Connected</p>
+                <CardTitle className="text-lg">{connectedRemotePeerId || t('chat_window.remote_peer')}</CardTitle>
+                <p className="text-xs text-green-500">{t('chat_window.connected')}</p>
             </div>
           </div>
           {!isCallInProgress && (
@@ -275,7 +273,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                       <Phone className="h-5 w-5" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent><p>Start Voice Call</p></TooltipContent>
+                  <TooltipContent><p>{t('chat_window.tooltip.start_voice_call')}</p></TooltipContent>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -283,7 +281,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                       <Video className="h-5 w-5" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent><p>Start Video Call</p></TooltipContent>
+                  <TooltipContent><p>{t('chat_window.tooltip.start_video_call')}</p></TooltipContent>
                 </Tooltip>
               </TooltipProvider>
             </div>
@@ -309,7 +307,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                   msg.senderId === 'me' ? 'bg-primary text-primary-foreground rounded-br-none' : 
                   msg.type === 'system' || msg.type === 'call-start' || msg.type === 'call-end' ? 'bg-muted text-muted-foreground w-full text-center text-xs py-1' : 
                   'bg-card text-card-foreground rounded-bl-none',
-                  msg.type === 'voice' && 'p-1' // Less padding for voice messages
+                  msg.type === 'voice' && 'p-1' 
                 )}
               >
                 {renderMessageContent(msg)}
@@ -329,7 +327,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           <div className="w-full flex items-center justify-between mb-2 p-2 rounded-md bg-muted">
             <div className="flex items-center text-destructive">
               <Mic className="h-4 w-4 mr-2 animate-pulse" />
-              <span>Recording... {formatAudioDuration(recordingDuration)}</span>
+              <span>{t('chat_window.recording', { duration: formatAudioDuration(recordingDuration) })}</span>
             </div>
             <Button variant="destructive" size="icon" onClick={stopRecording}>
               <Square className="h-5 w-5" />
@@ -343,7 +341,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               ref={fileInputRef}
               onChange={handleFileSelect}
               className="hidden"
-              aria-label="Attach file"
+              aria-label={t('chat_window.tooltip.attach_file')}
             />
             <TooltipProvider>
               <Tooltip>
@@ -352,13 +350,13 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                     <Paperclip className="h-5 w-5" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent><p>Attach File</p></TooltipContent>
+                <TooltipContent><p>{t('chat_window.tooltip.attach_file')}</p></TooltipContent>
               </Tooltip>
             </TooltipProvider>
             <Textarea
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Type a message..."
+              placeholder={t('chat_window.input_placeholder')}
               className="flex-grow resize-none min-h-[40px]"
               rows={1}
               onKeyDown={(e) => {
@@ -376,7 +374,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                       <Mic className="h-5 w-5" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent><p>Record Voice Message</p></TooltipContent>
+                  <TooltipContent><p>{t('chat_window.tooltip.record_voice_message')}</p></TooltipContent>
                 </Tooltip>
               </TooltipProvider>
             <TooltipProvider>
@@ -386,7 +384,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                       <SendHorizontal className="h-5 w-5" />
                     </Button>
                 </TooltipTrigger>
-                <TooltipContent><p>Send Message</p></TooltipContent>
+                <TooltipContent><p>{t('chat_window.tooltip.send_message')}</p></TooltipContent>
               </Tooltip>
             </TooltipProvider>
           </div>
