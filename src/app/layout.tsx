@@ -2,7 +2,8 @@
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
-import { getCurrentLocale } from '@/locales/server'; // Import server-side locale getter
+import { getCurrentLocale } from '@/locales/server';
+import { defaultLocale, locales as supportedLocales, type Locale } from '@/locales/config';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -19,17 +20,31 @@ export const metadata: Metadata = {
   description: 'A simple PeerJS WebRTC chat application.',
 };
 
-export default async function RootLayout({ // Make it async
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const locale = getCurrentLocale(); // Get locale for the lang attribute
+  // Explicitly await getCurrentLocale() and validate its result.
+  // Even if getCurrentLocale is typically synchronous in Server Components,
+  // this guards against it unexpectedly returning a Promise as the error suggests.
+  const resolvedLocaleString = await getCurrentLocale();
+
+  let langAttributeValue: Locale = defaultLocale; // Default to defaultLocale
+
+  if ((supportedLocales as readonly string[]).includes(resolvedLocaleString)) {
+    langAttributeValue = resolvedLocaleString as Locale;
+  } else {
+    console.warn(
+      `RootLayout: getCurrentLocale() resolved to an unsupported locale "${resolvedLocaleString}". Falling back to default locale "${defaultLocale}".`
+    );
+    // langAttributeValue remains defaultLocale
+  }
 
   return (
-    <html lang={locale}> {/* Set lang attribute here */}
+    <html lang={langAttributeValue}>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-        {children} {/* Children will include [locale]/layout.tsx which provides I18n context */}
+        {children}
       </body>
     </html>
   );
