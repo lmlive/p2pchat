@@ -5,16 +5,17 @@ export interface Message {
   id: string;
   senderId: string; // 'me' or remotePeerId
   peerName?: string; // Display name of the peer
-  type: 'text' | 'file' | 'system' | 'call-start' | 'call-end';
+  type: 'text' | 'file' | 'system' | 'call-start' | 'call-end' | 'voice';
   content?: string; // for text messages, system messages
   fileName?: string;
   fileSize?: number;
-  fileType?: string;
-  fileUrl?: string; // for downloaded files, created with URL.createObjectURL
+  fileType?: string; // MIME type for files and voice messages
+  fileUrl?: string; // for downloaded files or playable voice messages, created with URL.createObjectURL
   fileData?: ArrayBuffer; // Used during transfer if needed directly
   timestamp: number;
   status?: MessageStatus;
   isVoiceCall?: boolean; // For call-start/call-end messages
+  duration?: number; // For voice messages, in seconds
 }
 
 // Minimal FileData for PeerJS send, actual File object is preferred.

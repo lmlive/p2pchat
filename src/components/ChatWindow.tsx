@@ -2,7 +2,7 @@
 "use client";
 
 import type React from 'react';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,9 +10,11 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Paperclip, SendHorizontal, Phone, Video, Mic, VideoOff as VideoOffIcon, MicOff, UserCircle2, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import type { Message, FileInfo } from '@/types';
+import { Paperclip, SendHorizontal, Phone, Video, Mic, Square, UserCircle2, AlertTriangle, CheckCircle2, PlayCircle, PauseCircle, Volume2 } from 'lucide-react';
+import type { Message } from '@/types';
 import { formatDistanceToNowStrict } from 'date-fns';
+import { useToast } from "@/hooks/use-toast";
+import { cn } from '@/lib/utils';
 
 interface ChatWindowProps {
   messages: Message[];
@@ -20,6 +22,7 @@ interface ChatWindowProps {
   connectedRemotePeerId: string | null;
   onSendMessage: (text: string) => void;
   onSendFile: (file: File) => void;
+  onSendVoiceMessage: (audioBlob: Blob, duration: number) => void;
   onStartVoiceCall: () => void;
   onStartVideoCall: () => void;
   isCallInProgress: boolean;
@@ -34,12 +37,20 @@ const getInitials = (name: string | undefined) => {
   return names[0].substring(0, 2).toUpperCase();
 };
 
+const formatAudioDuration = (totalSeconds?: number) => {
+  if (typeof totalSeconds !== 'number' || isNaN(totalSeconds)) return "0:00";
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = Math.floor(totalSeconds % 60);
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+};
+
 export const ChatWindow: React.FC<ChatWindowProps> = ({
   messages,
   myPeerId,
   connectedRemotePeerId,
   onSendMessage,
   onSendFile,
+  onSendVoiceMessage,
   onStartVoiceCall,
   onStartVideoCall,
   isCallInProgress,
@@ -47,6 +58,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [inputText, setInputText] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
+
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const [recordingDuration, setRecordingDuration] = useState(0); // in seconds
+  const recordingTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const recordingStartTimeRef = useRef<number | null>(null);
+  
+  // Refs for audio players
+  const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
+  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
+
 
   useEffect(() => {
     if (scrollAreaRef.current) {
@@ -67,8 +91,92 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files && event.target.files[0]) {
       onSendFile(event.target.files[0]);
+      event.target.value = ''; // Reset file input
     }
   };
+
+  const startRecording = async () => {
+    if (isRecording) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaRecorderRef.current = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+
+      mediaRecorderRef.current.ondataavailable = (event) => {
+        audioChunksRef.current.push(event.data);
+      };
+
+      mediaRecorderRef.current.onstop = () => {
+        const MimeType = mediaRecorderRef.current?.mimeType || 'audio/webm';
+        const audioBlob = new Blob(audioChunksRef.current, { type: MimeType });
+        
+        onSendVoiceMessage(audioBlob, recordingDuration);
+        
+        audioChunksRef.current = [];
+        stream.getTracks().forEach(track => track.stop()); // Stop microphone access
+      };
+
+      mediaRecorderRef.current.start();
+      setIsRecording(true);
+      setRecordingDuration(0);
+      recordingStartTimeRef.current = Date.now();
+      recordingTimerRef.current = setInterval(() => {
+        if (recordingStartTimeRef.current) {
+          setRecordingDuration(Math.floor((Date.now() - recordingStartTimeRef.current) / 1000));
+        }
+      }, 1000);
+      toast({ title: "Recording Started", description: "Tap the stop button to send." });
+    } catch (err) {
+      console.error("Error starting recording:", err);
+      toast({ title: "Recording Error", description: "Could not start recording. Check microphone permissions.", variant: "destructive" });
+      setIsRecording(false);
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+      recordingStartTimeRef.current = null;
+      // Duration is already set, will be passed in onSendVoiceMessage
+      toast({ title: "Recording Stopped", description: "Sending voice message..." });
+    }
+  };
+
+  const togglePlayPause = (msgId: string, audioUrl?: string) => {
+    const audio = audioRefs.current[msgId];
+    if (!audio || !audioUrl) return;
+
+    if (playingAudioId === msgId && !audio.paused) {
+      audio.pause();
+      setPlayingAudioId(null);
+    } else {
+      // Pause any other playing audio
+      if (playingAudioId && audioRefs.current[playingAudioId]) {
+        audioRefs.current[playingAudioId]?.pause();
+      }
+      audio.src = audioUrl; // Ensure src is set
+      audio.play().then(() => setPlayingAudioId(msgId)).catch(e => console.error("Error playing audio:", e));
+    }
+  };
+
+  useEffect(() => {
+    // Cleanup for audio elements when component unmounts or messages change
+    return () => {
+      Object.values(audioRefs.current).forEach(audio => {
+        if (audio) {
+          audio.pause();
+          audio.onplay = null;
+          audio.onpause = null;
+          audio.onended = null;
+        }
+      });
+    };
+  }, [messages]);
+
 
   const renderMessageContent = (msg: Message) => {
     switch (msg.type) {
@@ -89,6 +197,27 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                 <a href={msg.fileUrl} download={msg.fileName}>Download</a>
               </Button>
             )}
+          </div>
+        );
+      case 'voice':
+        return (
+          <div className="flex items-center gap-2 py-1">
+             <audio 
+              ref={el => audioRefs.current[msg.id] = el} 
+              onEnded={() => setPlayingAudioId(null)}
+              onPause={() => { if (audioRefs.current[msg.id]?.currentTime === audioRefs.current[msg.id]?.duration) setPlayingAudioId(null); }} // Handles manual pause at end
+              className="hidden" // Actual audio element is hidden
+             />
+            <Button variant="ghost" size="icon" onClick={() => togglePlayPause(msg.id, msg.fileUrl)} className="p-1 h-8 w-8">
+              {playingAudioId === msg.id ? <PauseCircle className="h-5 w-5" /> : <PlayCircle className="h-5 w-5" />}
+            </Button>
+            <div className="text-sm">
+              Voice Message
+              {msg.duration !== undefined && (
+                <span className="text-xs text-muted-foreground ml-2">({formatAudioDuration(msg.duration)})</span>
+              )}
+            </div>
+             {/* Optional: Add a simple progress bar or waveform later */}
           </div>
         );
       case 'system':
@@ -142,7 +271,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Button variant="outline" size="icon" onClick={onStartVoiceCall} disabled={isCallInProgress}>
+                    <Button variant="outline" size="icon" onClick={onStartVoiceCall} disabled={isCallInProgress || isRecording}>
                       <Phone className="h-5 w-5" />
                     </Button>
                   </TooltipTrigger>
@@ -150,7 +279,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Button variant="outline" size="icon" onClick={onStartVideoCall} disabled={isCallInProgress}>
+                    <Button variant="outline" size="icon" onClick={onStartVideoCall} disabled={isCallInProgress || isRecording}>
                       <Video className="h-5 w-5" />
                     </Button>
                   </TooltipTrigger>
@@ -175,14 +304,16 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                 </Avatar>
               )}
               <div
-                className={`max-w-[70%] p-3 rounded-xl shadow ${
+                className={cn(
+                  "max-w-[70%] p-2 rounded-xl shadow",
                   msg.senderId === 'me' ? 'bg-primary text-primary-foreground rounded-br-none' : 
-                  msg.type === 'system' || msg.type === 'call-start' || msg.type === 'call-end' ? 'bg-muted text-muted-foreground w-full text-center' : 
-                  'bg-card text-card-foreground rounded-bl-none'
-                }`}
+                  msg.type === 'system' || msg.type === 'call-start' || msg.type === 'call-end' ? 'bg-muted text-muted-foreground w-full text-center text-xs py-1' : 
+                  'bg-card text-card-foreground rounded-bl-none',
+                  msg.type === 'voice' && 'p-1' // Less padding for voice messages
+                )}
               >
                 {renderMessageContent(msg)}
-                {(msg.type === 'text' || msg.type === 'file') && (
+                {(msg.type === 'text' || msg.type === 'file' || msg.type === 'voice') && (
                   <div className={`text-xs mt-1 flex items-center gap-1 ${msg.senderId === 'me' ? 'text-primary-foreground/70 justify-end' : 'text-muted-foreground'}`}>
                     {msg.senderId === 'me' && getMessageStatusIcon(msg.status)}
                     <span>{formatDistanceToNowStrict(msg.timestamp, { addSuffix: true })}</span>
@@ -194,49 +325,72 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         </div>
       </ScrollArea>
       <CardFooter className="p-4 border-t">
-        <div className="flex w-full items-start gap-2">
-          <Input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileSelect}
-            className="hidden"
-            aria-label="Attach file"
-          />
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => fileInputRef.current?.click()} disabled={isCallInProgress}>
-                  <Paperclip className="h-5 w-5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent><p>Attach File</p></TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-          <Textarea
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder="Type a message..."
-            className="flex-grow resize-none min-h-[40px]"
-            rows={1}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                handleSendMessage();
-              }
-            }}
-            disabled={isCallInProgress}
-          />
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                 <Button onClick={handleSendMessage} size="icon" disabled={isCallInProgress || !inputText.trim()}>
-                    <SendHorizontal className="h-5 w-5" />
+        {isRecording && (
+          <div className="w-full flex items-center justify-between mb-2 p-2 rounded-md bg-muted">
+            <div className="flex items-center text-destructive">
+              <Mic className="h-4 w-4 mr-2 animate-pulse" />
+              <span>Recording... {formatAudioDuration(recordingDuration)}</span>
+            </div>
+            <Button variant="destructive" size="icon" onClick={stopRecording}>
+              <Square className="h-5 w-5" />
+            </Button>
+          </div>
+        )}
+        {!isRecording && (
+          <div className="flex w-full items-start gap-2">
+            <Input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileSelect}
+              className="hidden"
+              aria-label="Attach file"
+            />
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon" onClick={() => fileInputRef.current?.click()} disabled={isCallInProgress || isRecording}>
+                    <Paperclip className="h-5 w-5" />
                   </Button>
-              </TooltipTrigger>
-              <TooltipContent><p>Send Message</p></TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </div>
+                </TooltipTrigger>
+                <TooltipContent><p>Attach File</p></TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+            <Textarea
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder="Type a message..."
+              className="flex-grow resize-none min-h-[40px]"
+              rows={1}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSendMessage();
+                }
+              }}
+              disabled={isCallInProgress || isRecording}
+            />
+             <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="ghost" size="icon" onClick={startRecording} disabled={isCallInProgress || isRecording}>
+                      <Mic className="h-5 w-5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent><p>Record Voice Message</p></TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                   <Button onClick={handleSendMessage} size="icon" disabled={isCallInProgress || isRecording || !inputText.trim()}>
+                      <SendHorizontal className="h-5 w-5" />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent><p>Send Message</p></TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </div>
+        )}
       </CardFooter>
     </Card>
   );
