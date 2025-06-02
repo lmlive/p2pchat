@@ -2,9 +2,9 @@
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
-  output: 'export', // Added for static site generation
+  output: 'export',
   basePath: '/im',
-  trailingSlash: true, // Ensures URLs end with a slash, e.g., /im/zh/
+  trailingSlash: true, // Recommended for static export consistency
   typescript: {
     ignoreBuildErrors: true,
   },

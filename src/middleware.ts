@@ -6,11 +6,11 @@
 
 // import type { NextRequest } from 'next/server';
 // import { createI18nMiddleware } from 'next-international/middleware';
-// import { locales, defaultLocale } from './locales/config';
+// import { locales, defaultLocale } from './locales/config'; // This import would fail if locales/config.ts is removed
 
 // const I18nMiddleware = createI18nMiddleware({
-//   locales,
-//   defaultLocale,
+//   locales: ['zh'], // Example, should be from config
+//   defaultLocale: 'zh', // Example
 //   urlMappingStrategy: 'redirect',
 // });
 
