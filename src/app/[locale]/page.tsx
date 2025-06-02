@@ -1,12 +1,14 @@
 // This file and its directory src/app/[locale] are no longer needed
 // as multi-language support has been removed.
 // Ideally, delete the src/app/[locale] directory.
-// The following is a workaround if the directory cannot be deleted,
+// The following is a WORKAROUND if the directory cannot be deleted,
 // to satisfy Next.js's static export requirements for dynamic segments.
 
 export async function generateStaticParams() {
-  // Return an empty array to indicate no static pages should be generated for this path.
-  return [];
+  // WORKAROUND: Return [{ locale: 'zh' }] to satisfy the build error.
+  // This will generate a placeholder page for this path.
+  // The ideal is to return [] and delete this directory.
+  return [{ locale: 'zh' }];
 }
 
 export default function PlaceholderLocalePage() {
