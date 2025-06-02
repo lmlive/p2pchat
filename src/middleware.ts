@@ -1,23 +1,26 @@
 
-import type { NextRequest } from 'next/server';
-import { createI18nMiddleware } from 'next-international/middleware';
-import { locales, defaultLocale } from './locales/config';
+// @ts-nocheck
+// Middleware is not compatible with "output: export".
+// This file is intentionally left with a no-op middleware function
+// and an empty config to prevent Next.js errors during static export.
 
-const I18nMiddleware = createI18nMiddleware({
-  locales, // Should be ['zh']
-  defaultLocale, // Should be 'zh'
-  urlMappingStrategy: 'redirect', // Changed from 'rewrite' to 'redirect'
-});
+// import type { NextRequest } from 'next/server';
+// import { createI18nMiddleware } from 'next-international/middleware';
+// import { locales, defaultLocale } from './locales/config';
 
-export function middleware(request: NextRequest) {
-  // The I18nMiddleware should handle requests to the basePath root
-  // and redirect to the defaultLocale path.
-  // e.g., /im/ -> /im/zh/
-  return I18nMiddleware(request);
+// const I18nMiddleware = createI18nMiddleware({
+//   locales,
+//   defaultLocale,
+//   urlMappingStrategy: 'redirect',
+// });
+
+export function middleware(request: any) {
+  // No-op
+  // return I18nMiddleware(request);
+  return undefined;
 }
 
 export const config = {
-  // The matcher should operate on paths *after* the basePath is stripped by Next.js.
-  // It matches '/' for requests to '/im/', '/foo' for requests to '/im/foo', etc.
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|images).*)'],
+  // Matcher is removed to prevent middleware from running
+  // matcher: ['/((?!api|_next/static|_next/image|favicon.ico|images).*)'],
 };
