@@ -4,6 +4,11 @@
 
 import type React from 'react';
 
+export async function generateStaticParams() {
+  // Return an empty array to indicate no static pages should be generated for this path.
+  return [];
+}
+
 export default function PlaceholderLocaleLayout({
   children,
 }: {
