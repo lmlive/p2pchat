@@ -6,7 +6,7 @@ import { locales, defaultLocale } from './locales/config';
 const I18nMiddleware = createI18nMiddleware({
   locales,
   defaultLocale,
-  urlMappingStrategy: 'rewrite', // or 'redirect'
+  urlMappingStrategy: 'rewrite', // Changed from 'redirect' to 'rewrite'
 });
 
 export function middleware(request: NextRequest) {
