@@ -1,3 +1,4 @@
+
 // This file is the original src/app/page.tsx, moved here.
 "use client";
 
@@ -8,14 +9,15 @@ import { ConnectionPanel } from '@/components/ConnectionPanel';
 import { ChatWindow } from '@/components/ChatWindow';
 import { CallModal } from '@/components/CallModal';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'; // Ensure Card components are imported
 import { useToast } from "@/hooks/use-toast";
 import { MessageSquare, Users, Wind, Wifi, WifiOff } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { Message, PeerJSConfig } from '@/types';
 import { Toaster } from '@/components/ui/toaster';
 import { useI18n } from '@/locales/client';
-import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+// LanguageSwitcher is no longer used
+// import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 
 const DEFAULT_PEERJS_CONFIG: PeerJSConfig = {
   host: '0.peerjs.com',
@@ -126,9 +128,8 @@ export default function BreezeChatPage() {
        if (config.key && config.key !== 'peerjs' && config.host !== '0.peerjs.com') {
           peerOptions.key = config.key;
        } else if (config.host === '0.peerjs.com' && (!config.key || config.key === 'peerjs')) {
-          // Ensure default key for public server if key is 'peerjs' or empty
           if (config.key === 'peerjs' || !config.key) peerOptions.key = 'peerjs';
-          else peerOptions.key = config.key; // Should not happen if host is 0.peerjs.com and key is not 'peerjs'
+          else peerOptions.key = config.key; 
        } else if (config.key) { 
           peerOptions.key = config.key;
        }
@@ -255,7 +256,7 @@ export default function BreezeChatPage() {
       setIsPeerDisconnected(true);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addMessage, toast, endCall, isCallInProgress, connectedRemotePeerId, t]));
+  }, [addMessage, toast, endCall, isCallInProgress, connectedRemotePeerId, t]);
 
   useEffect(() => {
     if (!isPeerConnectionAttempted) {
@@ -271,12 +272,11 @@ export default function BreezeChatPage() {
        }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initializePeer]); 
+  }, []); 
 
   const handlePeerJSConfigChange = (newConfig: Partial<PeerJSConfig>) => {
     const updatedConfig = {...peerJSConfig, ...newConfig};
     setPeerJSConfig(updatedConfig);
-    // End active call before re-initializing with new config
     if (callRef.current || isCallInProgress) {
         endCall(true, t('toast.peer_config_changed_ending_call'));
     }
@@ -287,7 +287,6 @@ export default function BreezeChatPage() {
   const handleReconnectPeer = () => {
     toast({title: t('toast.reinitializing'), description: t('toast.reinitializing.description')});
     setConnectionError(null);
-    // End active call before attempting reconnect
      if (callRef.current || isCallInProgress) {
         endCall(true, t('toast.reconnecting_peer_ending_call'));
     }
@@ -367,7 +366,7 @@ export default function BreezeChatPage() {
     }
     
     addMessage({senderId: 'system', type: 'system', content: actualReason});
-    if (!( (callRef.current || isCallInProgress) && reason?.includes(t('toast.call_ended_reason_fragment')))) { // Avoid double toast for call end
+    if (!( (callRef.current || isCallInProgress) && reason?.includes(t('toast.call_ended_reason_fragment')))) { 
         toast({ title: t('toast.disconnected'), description: actualReason });
     }
     if (isMobile) setActiveMobileView('connect');
@@ -542,7 +541,7 @@ export default function BreezeChatPage() {
                 </Button>
             </div>
             )}
-            <LanguageSwitcher />
+            {/* <LanguageSwitcher /> Remove LanguageSwitcher */}
             <div className="flex items-center text-sm ml-2">
             {isPeerInitialized && !isPeerDisconnected ? <Wifi className="h-5 w-5 text-green-500 mr-1"/> : <WifiOff className="h-5 w-5 text-red-500 mr-1"/>}
             {isPeerInitialized && !isPeerDisconnected ? t('app.header.online') : t('app.header.offline')}
