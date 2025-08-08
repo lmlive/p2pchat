@@ -6,9 +6,9 @@ import Peer, { DataConnection, MediaConnection } from 'peerjs';
 import { ConnectionPanel } from '@/components/ConnectionPanel';
 import { ChatWindow } from '@/components/ChatWindow';
 import { CallModal } from '@/components/CallModal';
-import type { Message, FileInfo, PeerJSConfig } from '@/types';
+import type { Message, FileInfo, PeerJSConfig, MessageStatus } from '@/types';
 import { useToast } from "@/hooks/use-toast";
-import { v4 as uuidv4 } from 'uuid'; // Assuming uuid is installed or install it: npm install uuid @types/uuid
+import { v4 as uuidv4 } from 'uuid';
 
 // Helper function to generate a more human-readable-like ID (example)
 const generateReadableId = () => {
@@ -22,7 +22,6 @@ const generateReadableId = () => {
 
 
 export default function BreezeChatPage() {
-  // Removed: const t = useI18n();
   const { toast } = useToast();
 
   const [myPeer, setMyPeer] = useState<Peer | null>(null);
@@ -36,7 +35,7 @@ export default function BreezeChatPage() {
   const [peerJSConfig, setPeerJSConfig] = useState<PeerJSConfig>({
     host: '0.peerjs.com', // Default public PeerJS server
     port: 443,
-    path: '/peerjs',
+    path: '/',
     secure: true,
     // key: 'your-api-key' // only if your server requires it
   });
@@ -508,3 +507,5 @@ export default function BreezeChatPage() {
     </div>
   );
 }
+
+    
