@@ -10,7 +10,6 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Copy, Settings2, Zap, WifiOff } from 'lucide-react';
 import type { PeerJSConfig } from '@/types';
-import { useI18n } from '@/locales/client';
 import { useToast } from "@/hooks/use-toast";
 
 
@@ -39,7 +38,6 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
   onReconnectPeer,
   isPeerDisconnected,
 }) => {
-  const t = useI18n();
   const { toast } = useToast();
   const [remoteIdInput, setRemoteIdInput] = useState('');
   const [showConfig, setShowConfig] = useState(false);
@@ -47,7 +45,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
   const handleCopyToClipboard = () => {
     if (myPeerId) {
       navigator.clipboard.writeText(myPeerId);
-      toast({ title: t('connection_panel.id_copied') });
+      toast({ title: "ID 已复制" });
     }
   };
 
@@ -55,7 +53,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
     <Card className="h-full flex flex-col">
       <CardHeader>
         <CardTitle className="flex items-center justify-between">
-          <span>{t('connection_panel.title')}</span>
+          <span>连接</span>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -64,17 +62,17 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                <p>{t('connection_panel.peerjs_server_config')}</p>
+                <p>PeerJS 服务器配置</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
         </CardTitle>
-        <CardDescription>{t('connection_panel.description')}</CardDescription>
+        <CardDescription>连接到 Peer 以开始聊天。</CardDescription>
       </CardHeader>
       <CardContent className="flex-grow flex flex-col gap-4">
         {myPeerId && (
           <div className="space-y-1">
-            <Label htmlFor="myPeerId">{t('connection_panel.your_peer_id')}</Label>
+            <Label htmlFor="myPeerId">您的 Peer ID</Label>
             <div className="flex items-center gap-2">
               <Input id="myPeerId" value={myPeerId} readOnly className="bg-muted flex-grow" />
               <TooltipProvider>
@@ -85,7 +83,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    <p>{t('connection_panel.copy_id')}</p>
+                    <p>复制 ID</p>
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
@@ -93,8 +91,8 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
             {isPeerDisconnected && (
                <div className="flex items-center text-destructive text-sm p-2 rounded-md border border-destructive bg-destructive/10">
                 <WifiOff className="h-4 w-4 mr-2"/>
-                <span>{t('connection_panel.disconnected_message')}</span>
-                <Button variant="link" size="sm" onClick={onReconnectPeer} className="ml-auto">{t('connection_panel.reconnect')}</Button>
+                <span>已与信令服务器断开连接。</span>
+                <Button variant="link" size="sm" onClick={onReconnectPeer} className="ml-auto">重新连接</Button>
               </div>
             )}
           </div>
@@ -103,32 +101,32 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
         {showConfig && (
           <Card className="bg-background/50">
             <CardHeader>
-              <CardTitle className="text-lg">{t('connection_panel.peerjs_server_config')}</CardTitle>
+              <CardTitle className="text-lg">PeerJS 服务器配置</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
-                <Label htmlFor="peerHost">{t('connection_panel.host')}</Label>
-                <Input id="peerHost" value={peerJSConfig.host} onChange={(e) => onPeerJSConfigChange({ host: e.target.value })} placeholder={t('connection_panel.host.placeholder')} />
+                <Label htmlFor="peerHost">主机</Label>
+                <Input id="peerHost" value={peerJSConfig.host} onChange={(e) => onPeerJSConfigChange({ host: e.target.value })} placeholder="例如: peer.yourdomain.com" />
               </div>
               <div className="flex gap-2">
                 <div className="flex-1">
-                  <Label htmlFor="peerPort">{t('connection_panel.port')}</Label>
+                  <Label htmlFor="peerPort">端口</Label>
                   <Input id="peerPort" type="number" value={peerJSConfig.port} onChange={(e) => onPeerJSConfigChange({ port: parseInt(e.target.value) || 0 })} />
                 </div>
                 <div className="flex-1">
-                  <Label htmlFor="peerPath">{t('connection_panel.path')}</Label>
+                  <Label htmlFor="peerPath">路径</Label>
                   <Input id="peerPath" value={peerJSConfig.path} onChange={(e) => onPeerJSConfigChange({ path: e.target.value })} />
                 </div>
               </div>
                <div>
-                <Label htmlFor="peerKey">{t('connection_panel.api_key')}</Label>
-                <Input id="peerKey" value={peerJSConfig.key || ''} onChange={(e) => onPeerJSConfigChange({ key: e.target.value })} placeholder={t('connection_panel.api_key.placeholder')}/>
+                <Label htmlFor="peerKey">API 密钥</Label>
+                <Input id="peerKey" value={peerJSConfig.key || ''} onChange={(e) => onPeerJSConfigChange({ key: e.target.value })} placeholder="如果需要"/>
               </div>
               <div className="flex items-center space-x-2">
                 <Input type="checkbox" id="peerSecure" checked={peerJSConfig.secure} onChange={(e) => onPeerJSConfigChange({ secure: e.target.checked })} className="h-4 w-4"/>
-                <Label htmlFor="peerSecure" className="text-sm font-normal">{t('connection_panel.use_secure')}</Label>
+                <Label htmlFor="peerSecure" className="text-sm font-normal">使用安全连接 (SSL)</Label>
               </div>
-              <p className="text-xs text-muted-foreground">{t('connection_panel.config_note')}</p>
+              <p className="text-xs text-muted-foreground">仅在不使用默认 PeerJS 服务器时需要更改。</p>
             </CardContent>
           </Card>
         )}
@@ -136,19 +134,19 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
         {connectedRemotePeerId ? (
           <div className="space-y-2">
             <p className="text-sm font-medium text-green-600 dark:text-green-400 flex items-center">
-              <Zap className="h-4 w-4 mr-2"/> {t('connection_panel.connected_to', { peerId: connectedRemotePeerId })}
+              <Zap className="h-4 w-4 mr-2"/> 已连接到: {connectedRemotePeerId}
             </p>
-            <Button onClick={onDisconnect} variant="destructive" className="w-full">{t('connection_panel.disconnect')}</Button>
+            <Button onClick={onDisconnect} variant="destructive" className="w-full">断开连接</Button>
           </div>
         ) : (
           <div className="space-y-2">
             <div>
-              <Label htmlFor="remotePeerId">{t('connection_panel.remote_peer_id')}</Label>
+              <Label htmlFor="remotePeerId">对方 Peer ID</Label>
               <Input
                 id="remotePeerId"
                 value={remoteIdInput}
                 onChange={(e) => setRemoteIdInput(e.target.value)}
-                placeholder={t('connection_panel.remote_peer_id.placeholder')}
+                placeholder="输入对方的 Peer ID"
                 disabled={isConnecting || !myPeerId || isPeerDisconnected}
               />
             </div>
@@ -157,7 +155,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
               disabled={!remoteIdInput || isConnecting || !myPeerId || isPeerDisconnected}
               className="w-full"
             >
-              {isConnecting ? t('connection_panel.connecting') : t('connection_panel.connect')}
+              {isConnecting ? "连接中..." : "连接"}
             </Button>
           </div>
         )}

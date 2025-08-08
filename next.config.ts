@@ -2,9 +2,10 @@
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
-  output: 'export',
-  basePath: '/im',
-  trailingSlash: true, // Recommended for static export consistency
+  // Tauri and static export are not compatible, so we disable it.
+  // output: 'export', 
+  // basePath: '/im',
+  // trailingSlash: true,
   typescript: {
     ignoreBuildErrors: true,
   },
@@ -12,15 +13,7 @@ const nextConfig: NextConfig = {
     ignoreDuringBuilds: true,
   },
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'placehold.co',
-        port: '',
-        pathname: '/**',
-      },
-    ],
-    unoptimized: true, // Required for static export with next/image
+    unoptimized: true, // Required for static export with next/image, good for Tauri too.
   },
 };
 

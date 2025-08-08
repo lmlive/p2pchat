@@ -8,8 +8,6 @@ import { ChatWindow } from '@/components/ChatWindow';
 import { CallModal } from '@/components/CallModal';
 import type { Message, FileInfo, PeerJSConfig } from '@/types';
 import { useToast } from "@/hooks/use-toast";
-// Removed: import { useI18n } from '@/locales/client';
-// Removed: import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { v4 as uuidv4 } from 'uuid'; // Assuming uuid is installed or install it: npm install uuid @types/uuid
 
 // Helper function to generate a more human-readable-like ID (example)
