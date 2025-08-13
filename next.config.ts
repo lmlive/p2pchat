@@ -3,7 +3,7 @@ import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
   // Tauri and static export are not compatible, so we disable it.
-  // output: 'export', 
+  output: 'export', 
   // basePath: '/im',
   // trailingSlash: true,
   typescript: {

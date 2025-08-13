@@ -43,3 +43,6 @@ next-env.d.ts
 # firebase
 firebase-debug.log
 firestore-debug.log
+/src-tauri/target
+/src-tauri/Cargo.lock
+/temp-tauri-app

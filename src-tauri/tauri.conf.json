@@ -1,14 +1,28 @@
 {
   "build": {
-    "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build",
     "devUrl": "http://localhost:9002",
     "frontendDist": "../out"
+  },
+  "identifier": "com.tauri.breezechat",
+  "app": {
+    "windows": [
+      {
+        "title": "BreezeChat",
+        "width": 1200,
+        "height": 800,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
     "targets": "all",
-    "identifier": "com.tauri.breezechat",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -16,17 +30,5 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
-  },
-  "productName": "BreezeChat",
-  "version": "0.1.0",
-  "window": {
-    "title": "BreezeChat",
-    "width": 1200,
-    "height": 800,
-    "resizable": true,
-    "fullscreen": false
-  },
-  "security": {
-    "csp": null
   }
 }
