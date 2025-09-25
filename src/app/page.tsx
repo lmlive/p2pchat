@@ -138,13 +138,12 @@ export default function BreezeChatPage() {
 
     newPeer.on('error', (err) => {
       console.error('PeerJS error:', err);
-      setConnectionError(`PeerJS 错误: ${err.message} (类型: ${err.type})`);
-      toast({ title: "PeerJS 错误", description: `${err.message} (类型: ${err.type})`, variant: "destructive" });
       
       const idTaken = err.type === 'unavailable-id';
       if (idTaken && peerIdToCreateRef.current) {
-        setConnectionError(`房间名 "${peerIdToCreateRef.current}" 已被占用，请换一个。`);
-        toast({ title: "创建房间失败", description: `房间名 "${peerIdToCreateRef.current}" 已被占用。`, variant: "destructive" });
+        const roomName = peerIdToCreateRef.current;
+        setConnectionError(`房间名 "${roomName}" 已被占用，请换一个。`);
+        toast({ title: "创建房间失败", description: `房间名 "${roomName}" 已被占用，请换一个。`, variant: "destructive" });
         setConnectionMode('standby');
         setIsConnecting(false);
         peerIdToCreateRef.current = null;
@@ -156,6 +155,9 @@ export default function BreezeChatPage() {
          setConnectionMode('standby');
       } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'socket-closed') {
         setIsPeerDisconnected(true);
+      } else {
+        setConnectionError(`PeerJS 错误: ${err.message} (类型: ${err.type})`);
+        toast({ title: "PeerJS 错误", description: `${err.message} (类型: ${err.type})`, variant: "destructive" });
       }
     });
     return newPeer;
