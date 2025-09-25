@@ -10,10 +10,6 @@ import type { Message, FileInfo, PeerJSConfig, MessageStatus, RoomConnection, Co
 import { useToast } from "@/hooks/use-toast";
 import { v4 as uuidv4 } from 'uuid';
 
-// A simple, public, and temporary "mailbox" service for exchanging Peer IDs.
-// This is not secure and is only for demonstration purposes.
-const LOBBY_URL = "https://pplpushing.com/breezechat-lobby/";
-
 export default function BreezeChatPage() {
   const { toast } = useToast();
 
@@ -44,49 +40,56 @@ export default function BreezeChatPage() {
   const [isCallInProgress, setIsCallInProgress] = useState(false);
   
   const lastConnectedRemoteIdRef = useRef<string | null>(null);
-  const joinIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const peerIdToCreateRef = useRef<string | null>(null);
 
 
-  const initializePeer = useCallback((config: PeerJSConfig) => {
+  const initializePeer = useCallback((id?: string) => {
     if (myPeer) {
+      console.log("Destroying existing peer instance.");
       myPeer.destroy();
-      setMyPeer(null);
-      setMyPeerId(null);
     }
+    
     setIsPeerDisconnected(false);
     setConnectionError(null);
+    setMyPeerId(null);
+    setMyPeer(null);
     
-    const newPeer = new Peer(undefined, { // Let PeerJS server assign ID
-      host: config.host,
-      port: config.port,
-      path: config.path,
-      secure: config.secure,
-      key: config.key,
-      debug: 2, // 0: none, 1: errors, 2: warnings/errors, 3: all logs
+    console.log(`Initializing Peer with ID: ${id || '(undefined)'}`);
+    
+    const newPeer = new Peer(id, {
+      host: peerJSConfig.host,
+      port: peerJSConfig.port,
+      path: peerJSConfig.path,
+      secure: peerJSConfig.secure,
+      key: peerJSConfig.key,
+      debug: 2,
     });
 
-    newPeer.on('open', (id) => {
-      setMyPeerId(id);
+    newPeer.on('open', (peerId) => {
+      console.log('PeerJS open. My peer ID is: ' + peerId);
+      setMyPeerId(peerId);
       setMyPeer(newPeer);
-      toast({ title: "Peer 服务已连接", description: `您已连接到信令服务器。` });
-      console.log('My peer ID is: ' + id);
-      // If we were trying to create a room, now we can publish it.
-      // If we were trying to join, now we can start polling.
-      setConnectionMode(prev => {
-        if (prev === 'creating') {
-          return 'created'; // Waiting for someone to join
-        }
-        if (prev === 'joining') {
-          return 'polling'; // Start polling for host
-        }
-        return 'standby';
-      });
+      setIsConnecting(false);
+      
+      const expectedId = peerIdToCreateRef.current;
+      if (expectedId && expectedId === peerId) {
+        setConnectionMode('created');
+        toast({ title: "房间已创建", description: `房间 "${peerId}" 已创建，等待对方加入...` });
+        peerIdToCreateRef.current = null;
+      } else if (!expectedId) {
+        setConnectionMode('standby');
+        toast({ title: "Peer 服务已连接", description: `您已连接到信令服务器。` });
+      }
     });
 
     newPeer.on('connection', (conn) => {
       console.log('Incoming connection from:', conn.peer);
-      setupConnectionEventHandlers(conn);
-      // No need to set connection here, setupConnectionEventHandlers will do it on 'open'
+      if (connectionMode === 'created' || connectionMode === 'standby') {
+        setupConnectionEventHandlers(conn);
+      } else {
+        console.log(`Ignoring connection in mode: ${connectionMode}`);
+        conn.close();
+      }
     });
 
     newPeer.on('call', (call) => {
@@ -121,7 +124,7 @@ export default function BreezeChatPage() {
         .catch(err => {
           console.error('Failed to get local stream for incoming call', err);
           toast({ title: "无法访问媒体设备", description: "请检查摄像头和麦克风权限。", variant: "destructive" });
-          call.close(); // Decline call if media cannot be accessed
+          call.close();
           setIsCallModalOpen(false);
           setIsCallInProgress(false);
         });
@@ -137,103 +140,54 @@ export default function BreezeChatPage() {
       console.error('PeerJS error:', err);
       setConnectionError(`PeerJS 错误: ${err.message} (类型: ${err.type})`);
       toast({ title: "PeerJS 错误", description: `${err.message} (类型: ${err.type})`, variant: "destructive" });
-       if (err.type === 'peer-unavailable') {
+      
+      const idTaken = err.type === 'unavailable-id';
+      if (idTaken && peerIdToCreateRef.current) {
+        setConnectionError(`房间名 "${peerIdToCreateRef.current}" 已被占用，请换一个。`);
+        toast({ title: "创建房间失败", description: `房间名 "${peerIdToCreateRef.current}" 已被占用。`, variant: "destructive" });
+        setConnectionMode('standby');
+        setIsConnecting(false);
+        peerIdToCreateRef.current = null;
+        // Re-initialize with a random ID
+        initializePeer();
+      } else if (err.type === 'peer-unavailable') {
          setConnectionError('对方 Peer ID 不可用，请检查房间名是否正确或对方是否在线。');
          setIsConnecting(false);
          setConnectionMode('standby');
-         if (joinIntervalRef.current) clearInterval(joinIntervalRef.current);
-       } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'socket-closed') {
+      } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'socket-closed') {
         setIsPeerDisconnected(true);
       }
     });
     return newPeer;
-  }, [myPeer, toast]); // Added toast
+  }, [peerJSConfig, connectionMode, toast]);
 
   useEffect(() => {
-    const newPeer = initializePeer(peerJSConfig);
+    // Initial peer initialization with random ID
+    const newPeer = initializePeer();
     return () => {
+      console.log("Cleanup: Destroying peer instance on unmount.");
       newPeer?.destroy();
       localStream?.getTracks().forEach(track => track.stop());
-      if (joinIntervalRef.current) clearInterval(joinIntervalRef.current);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [peerJSConfig]); 
 
   // Room Logic
-  const handleRoomConnection = async (mode: 'create' | 'join', roomName: string) => {
-    if (!myPeerId || !myPeer) {
-      toast({ title: "Peer 未就绪", description: "正在连接到信令服务器，请稍候...", variant: "destructive" });
-      setConnectionMode(mode === 'create' ? 'creating' : 'joining');
-      return;
-    }
-    
+  const handleRoomConnection = (mode: 'create' | 'join', roomName: string) => {
     setConnectionError(null);
-
+    
     if (mode === 'create') {
-      try {
-        setConnectionMode('created');
-        setIsConnecting(true);
-        const payload: RoomConnection = { peerId: myPeerId, createdAt: Date.now() };
-        // Use PUT method which is more likely to be accepted by this public service
-        await fetch(`${LOBBY_URL}${roomName}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(payload),
-        });
-        toast({ title: "房间已创建", description: `房间 "${roomName}" 已创建，等待对方加入...` });
-        // The 'connection' event on the peer will handle the rest for the host.
-      } catch (error) {
-        console.error("Failed to create room:", error);
-        toast({ title: "创建房间失败", description: "无法连接到房间服务。", variant: "destructive" });
-        setIsConnecting(false);
-        setConnectionMode('standby');
-      }
-    } else { // mode === 'join'
       setIsConnecting(true);
-      setConnectionMode('polling');
-      toast({ title: "正在加入房间...", description: `正在查找房间 "${roomName}"...` });
-      
-      const pollForHost = async () => {
-        try {
-          const response = await fetch(`${LOBBY_URL}${roomName}`);
-          if (response.ok) {
-            const data: RoomConnection = await response.json();
-            if (data.peerId) {
-              if (joinIntervalRef.current) clearInterval(joinIntervalRef.current);
-              if (data.peerId === myPeerId) {
-                setConnectionError("不能加入自己创建的房间。");
-                toast({ title: "操作无效", description: "您似乎正在尝试加入自己创建的房间。", variant: "destructive" });
-                setIsConnecting(false);
-                setConnectionMode('standby');
-              } else {
-                handleConnect(data.peerId);
-              }
-              return;
-            }
-          }
-        } catch (error) {
-          console.error("Polling error:", error);
-          // Don't show toast here to avoid spamming the user on every poll failure
-        }
-      };
-
-      joinIntervalRef.current = setInterval(pollForHost, 3000); // Poll every 3 seconds
-      
-      // Timeout after 30 seconds
-      setTimeout(() => {
-        if (joinIntervalRef.current) {
-          clearInterval(joinIntervalRef.current);
-          if (!connectedRemotePeerId) {
-            toast({ title: "加入房间超时", description: "找不到对方，请检查房间名是否正确。", variant: "destructive" });
-            setIsConnecting(false);
-            setConnectionMode('standby');
-          }
-        }
-      }, 30000);
-
-      pollForHost(); // Immediate first check
+      setConnectionMode('creating');
+      peerIdToCreateRef.current = roomName;
+      // Re-initialize peer with the room name as ID
+      initializePeer(roomName);
+    } else { // mode === 'join'
+      if (!myPeerId || !myPeer) {
+        toast({ title: "Peer 未就绪", description: "正在连接到信令服务器，请稍候...", variant: "destructive" });
+        return;
+      }
+      handleConnect(roomName);
     }
   };
 
@@ -244,12 +198,8 @@ export default function BreezeChatPage() {
   };
 
   const handleReconnectPeer = () => {
-    if (myPeer) {
-      myPeer.destroy(); // Destroy the old peer instance
-    }
-    setMyPeer(null); 
-    setMyPeerId(null);
-    initializePeer(peerJSConfig);
+    // Re-initialize with a random ID
+    initializePeer();
   };
 
 
@@ -306,6 +256,8 @@ export default function BreezeChatPage() {
       setConnection(null);
       setConnectionMode('standby');
       lastConnectedRemoteIdRef.current = null;
+      // After disconnection, re-initialize peer with a random ID for future use
+      initializePeer();
     });
 
     conn.on('error', (err) => {
@@ -322,6 +274,12 @@ export default function BreezeChatPage() {
       return;
     }
     
+    if (remoteId === myPeerId) {
+      setConnectionError("不能连接到自己。");
+      toast({ title: "操作无效", description: "不能加入自己创建的房间。", variant: "destructive" });
+      return;
+    }
+
     console.log(`Attempting to connect to: ${remoteId} with peer: ${myPeer.id}`);
     setIsConnecting(true);
     setConnectionError(null);
@@ -348,9 +306,12 @@ export default function BreezeChatPage() {
     } else {
         setConnectionMode('standby');
         setIsConnecting(false);
-        if (joinIntervalRef.current) clearInterval(joinIntervalRef.current);
+        if (peerIdToCreateRef.current) {
+          // If we were waiting for someone to join our room, re-init with a random ID.
+          peerIdToCreateRef.current = null;
+          initializePeer();
+        }
     }
-    // Resetting state is handled by the 'close' event handler or here for cancelling
   };
 
   const handleSendMessage = (text: string) => {

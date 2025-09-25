@@ -55,10 +55,10 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
   const [roomNameInput, setRoomNameInput] = useState('');
   const [showConfig, setShowConfig] = useState(false);
 
-  const handleCopyToClipboard = () => {
-    if (myPeerId) {
-      navigator.clipboard.writeText(myPeerId);
-      toast({ title: "Peer ID 已复制" });
+  const handleCopyToClipboard = (textToCopy: string | null) => {
+    if (textToCopy) {
+      navigator.clipboard.writeText(textToCopy);
+      toast({ title: "已复制到剪贴板" });
     }
   };
 
@@ -66,15 +66,15 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
       setRoomNameInput(generateRoomName());
   };
 
-  const isInteractionDisabled = isConnecting || !myPeerId || isPeerDisconnected || connectionMode !== 'standby';
+  const isInteractionDisabled = isConnecting || !myPeerId || isPeerDisconnected || connectionMode === 'creating' || connectionMode === 'connecting';
 
   const getConnectionStatus = () => {
+    if (isPeerDisconnected) return <Badge variant="destructive"><WifiOff className="mr-2 h-3 w-3"/>服务已断开</Badge>;
     switch (connectionMode) {
       case 'standby': return <Badge variant="outline">待机中</Badge>;
-      case 'creating': return <Badge variant="secondary"><Loader2 className="mr-2 h-3 w-3 animate-spin" />准备房间...</Badge>;
-      case 'created': return <Badge variant="secondary"><Loader2 className="mr-2 h-3 w-3 animate-spin" />等待加入...</Badge>;
+      case 'creating': return <Badge variant="secondary"><Loader2 className="mr-2 h-3 w-3 animate-spin" />正在创建...</Badge>;
+      case 'created': return <Badge variant="secondary">等待加入...</Badge>;
       case 'joining': return <Badge variant="secondary"><Loader2 className="mr-2 h-3 w-3 animate-spin" />准备加入...</Badge>;
-      case 'polling': return <Badge variant="secondary"><Loader2 className="mr-2 h-3 w-3 animate-spin" />查找房间...</Badge>;
       case 'connecting': return <Badge variant="secondary"><Loader2 className="mr-2 h-3 w-3 animate-spin" />正在连接...</Badge>;
       case 'connected': return <Badge variant="success"><Zap className="mr-2 h-3 w-3"/>已连接</Badge>;
       default: return null;
@@ -96,7 +96,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
       );
     }
     
-    if (connectionMode !== 'standby') {
+    if (connectionMode === 'creating' || connectionMode === 'connecting') {
         return (
              <div className="space-y-4 text-center">
                 <div className="flex justify-center items-center h-24">
@@ -104,13 +104,27 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
                 </div>
                 <p className="text-muted-foreground">{
                     {
-                        'creating': '正在准备房间...',
-                        'created': `房间 "${roomNameInput}" 已创建，等待对方加入。`,
-                        'joining': '正在准备加入房间...',
-                        'polling': `正在查找房间 "${roomNameInput}"...`,
+                        'creating': '正在创建房间...',
                         'connecting': '正在连接到对方...',
                     }[connectionMode]
                 }</p>
+                <Button onClick={onDisconnect} variant="outline" className="w-full">取消</Button>
+            </div>
+        )
+    }
+
+    if (connectionMode === 'created') {
+        return (
+            <div className="space-y-4 text-center">
+                <p className="text-sm text-muted-foreground">房间已创建！分享下面的房间名给您的朋友：</p>
+                <div 
+                    className="flex items-center justify-center gap-2 p-3 rounded-md bg-muted cursor-pointer hover:bg-muted/80"
+                    onClick={() => handleCopyToClipboard(myPeerId)}
+                >
+                    <span className="font-mono text-lg font-semibold text-primary break-all">{myPeerId}</span>
+                    <Copy className="h-4 w-4 text-muted-foreground"/>
+                </div>
+                <p className="text-xs text-muted-foreground">正在等待对方加入...</p>
                 <Button onClick={onDisconnect} variant="outline" className="w-full">取消</Button>
             </div>
         )
@@ -196,15 +210,15 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
       </CardContent>
 
       <CardFooter className="flex-col gap-4 pt-6 border-t">
-        {myPeerId && (
+        {myPeerId && connectionMode === 'standby' && (
           <div className="w-full space-y-1">
-            <Label htmlFor="myPeerId" className="text-xs text-muted-foreground">您的 Peer ID (用于调试)</Label>
+            <Label htmlFor="myPeerId" className="text-xs text-muted-foreground">您的临时 Peer ID (用于调试)</Label>
             <div className="flex items-center gap-2">
               <Input id="myPeerId" value={myPeerId} readOnly className="bg-muted/50 flex-grow h-8 text-xs" />
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Button variant="outline" size="icon" onClick={handleCopyToClipboard} className="h-8 w-8">
+                    <Button variant="outline" size="icon" onClick={() => handleCopyToClipboard(myPeerId)} className="h-8 w-8">
                       <Copy className="h-3 w-3" />
                     </Button>
                   </TooltipTrigger>
@@ -214,15 +228,17 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
                 </Tooltip>
               </TooltipProvider>
             </div>
-            {isPeerDisconnected && (
-               <div className="flex items-center text-destructive text-sm p-2 rounded-md border border-destructive bg-destructive/10">
-                <WifiOff className="h-4 w-4 mr-2"/>
-                <span>与信令服务器断开。</span>
-                <Button variant="link" size="sm" onClick={onReconnectPeer} className="ml-auto p-0 h-auto">重新连接</Button>
-              </div>
-            )}
           </div>
         )}
+
+        {isPeerDisconnected && (
+            <div className="w-full flex items-center text-destructive text-sm p-2 rounded-md border border-destructive bg-destructive/10">
+            <WifiOff className="h-4 w-4 mr-2"/>
+            <span>与信令服务器断开。</span>
+            <Button variant="link" size="sm" onClick={onReconnectPeer} className="ml-auto p-0 h-auto">重新连接</Button>
+            </div>
+        )}
+
 
         {showConfig && (
           <Card className="w-full bg-background/50">
@@ -259,3 +275,5 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
     </Card>
   );
 };
+
+    
