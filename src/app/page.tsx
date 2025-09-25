@@ -44,7 +44,7 @@ export default function BreezeChatPage() {
 
 
   const initializePeer = useCallback((id?: string) => {
-    if (myPeer) {
+    if (myPeer?.destroyed === false) {
       console.log("Destroying existing peer instance.");
       myPeer.destroy();
     }
@@ -54,7 +54,7 @@ export default function BreezeChatPage() {
     setMyPeerId(null);
     setMyPeer(null);
     
-    console.log(`Initializing Peer with ID: ${id || '(undefined)'}`);
+    console.log(`Initializing Peer with ID: ${id || '(random)'}`);
     
     const newPeer = new Peer(id, {
       host: peerJSConfig.host,
@@ -84,6 +84,7 @@ export default function BreezeChatPage() {
 
     newPeer.on('connection', (conn) => {
       console.log('Incoming connection from:', conn.peer);
+      // Accept connection if we are the created "room" or just standby.
       if (connectionMode === 'created' || connectionMode === 'standby') {
         setupConnectionEventHandlers(conn);
       } else {
@@ -147,8 +148,13 @@ export default function BreezeChatPage() {
         setConnectionMode('standby');
         setIsConnecting(false);
         peerIdToCreateRef.current = null;
-        // Re-initialize with a random ID
-        initializePeer();
+        
+        // Destroy the failed peer and let the useEffect hook re-initialize a new one with a random ID.
+        if (newPeer && !newPeer.destroyed) {
+          newPeer.destroy();
+        }
+        // A new peer with a random ID will be created by the main useEffect.
+        
       } else if (err.type === 'peer-unavailable') {
          setConnectionError('对方 Peer ID 不可用，请检查房间名是否正确或对方是否在线。');
          setIsConnecting(false);
@@ -164,11 +170,13 @@ export default function BreezeChatPage() {
   }, [peerJSConfig, connectionMode, toast]);
 
   useEffect(() => {
-    // Initial peer initialization with random ID
+    // Initial peer initialization with random ID. This runs on mount and after peerJSConfig changes.
     const newPeer = initializePeer();
     return () => {
       console.log("Cleanup: Destroying peer instance on unmount.");
-      newPeer?.destroy();
+      if (newPeer && !newPeer.destroyed) {
+        newPeer.destroy();
+      }
       localStream?.getTracks().forEach(track => track.stop());
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -533,5 +541,7 @@ export default function BreezeChatPage() {
     </div>
   );
 }
+
+    
 
     
