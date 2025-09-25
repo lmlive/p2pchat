@@ -6,9 +6,13 @@ import Peer, { DataConnection, MediaConnection } from 'peerjs';
 import { ConnectionPanel } from '@/components/ConnectionPanel';
 import { ChatWindow } from '@/components/ChatWindow';
 import { CallModal } from '@/components/CallModal';
-import type { Message, FileInfo, PeerJSConfig, MessageStatus } from '@/types';
+import type { Message, FileInfo, PeerJSConfig, MessageStatus, RoomConnection, ConnectionMode } from '@/types';
 import { useToast } from "@/hooks/use-toast";
 import { v4 as uuidv4 } from 'uuid';
+
+// A simple, public, and temporary "mailbox" service for exchanging Peer IDs.
+// This is not secure and is only for demonstration purposes.
+const LOBBY_URL = "https://pplpushing.com/breezechat-lobby/";
 
 // Helper function to generate a more human-readable-like ID (example)
 const generateReadableId = () => {
@@ -26,7 +30,6 @@ export default function BreezeChatPage() {
 
   const [myPeer, setMyPeer] = useState<Peer | null>(null);
   const [myPeerId, setMyPeerId] = useState<string | null>(null);
-  const [remotePeerIdInput, setRemotePeerIdInput] = useState('');
   const [connectedRemotePeerId, setConnectedRemotePeerId] = useState<string | null>(null);
   const [connection, setConnection] = useState<DataConnection | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -40,6 +43,7 @@ export default function BreezeChatPage() {
     // key: 'your-api-key' // only if your server requires it
   });
   const [isPeerDisconnected, setIsPeerDisconnected] = useState(false);
+  const [connectionMode, setConnectionMode] = useState<ConnectionMode>('standby');
 
   const [isCallModalOpen, setIsCallModalOpen] = useState(false);
   const [isVoiceCall, setIsVoiceCall] = useState(false);
@@ -51,6 +55,7 @@ export default function BreezeChatPage() {
   const [isCallInProgress, setIsCallInProgress] = useState(false);
   
   const lastConnectedRemoteIdRef = useRef<string | null>(null);
+  const joinIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
 
   const initializePeer = useCallback((config: PeerJSConfig) => {
@@ -62,7 +67,6 @@ export default function BreezeChatPage() {
     setIsPeerDisconnected(false);
     setConnectionError(null);
     
-    // const newPeerId = generateReadableId(); // Generate a more friendly ID
     const newPeer = new Peer(undefined, { // Let PeerJS server assign ID
       host: config.host,
       port: config.port,
@@ -75,28 +79,25 @@ export default function BreezeChatPage() {
     newPeer.on('open', (id) => {
       setMyPeerId(id);
       setMyPeer(newPeer);
-      toast({ title: "连接成功", description: `您的 Peer ID 是: ${id}` });
+      toast({ title: "Peer 服务已连接", description: `您已连接到信令服务器。` });
       console.log('My peer ID is: ' + id);
-      // Attempt to reconnect to last known peer if connection was dropped
-      if (lastConnectedRemoteIdRef.current && lastConnectedRemoteIdRef.current !== id) {
-          console.log("Attempting to reconnect to:", lastConnectedRemoteIdRef.current);
-          handleConnect(lastConnectedRemoteIdRef.current, newPeer);
-      }
+      // If we were trying to create a room, now we can publish it.
+      // If we were trying to join, now we can start polling.
+      setConnectionMode(prev => {
+        if (prev === 'creating') {
+          return 'created'; // Waiting for someone to join
+        }
+        if (prev === 'joining') {
+          return 'polling'; // Start polling for host
+        }
+        return 'standby';
+      });
     });
 
     newPeer.on('connection', (conn) => {
       console.log('Incoming connection from:', conn.peer);
       setupConnectionEventHandlers(conn);
-      setConnection(conn);
-      setConnectedRemotePeerId(conn.peer);
-      lastConnectedRemoteIdRef.current = conn.peer; 
-      addMessage({
-        id: uuidv4(),
-        type: 'system',
-        content: `用户 ${conn.peer} 已连接。`,
-        timestamp: Date.now(),
-        senderId: 'system'
-      });
+      // No need to set connection here, setupConnectionEventHandlers will do it on 'open'
     });
 
     newPeer.on('call', (call) => {
@@ -141,23 +142,19 @@ export default function BreezeChatPage() {
       console.warn('Peer disconnected from signaling server.');
       toast({ title: "与服务器断开连接", description: "尝试重新连接...", variant: "destructive" });
       setIsPeerDisconnected(true);
-      // Optionally attempt to reconnect the Peer object to the server
-      // newPeer.reconnect(); // This might not always work as expected depending on PeerJS version and server setup
     });
 
     newPeer.on('error', (err) => {
       console.error('PeerJS error:', err);
       setConnectionError(`PeerJS 错误: ${err.message} (类型: ${err.type})`);
       toast({ title: "PeerJS 错误", description: `${err.message} (类型: ${err.type})`, variant: "destructive" });
-      if (err.type === 'network' || err.type === 'peer-unavailable' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'socket-closed') {
+       if (err.type === 'peer-unavailable') {
+         setConnectionError('对方 Peer ID 不可用，请检查房间名是否正确或对方是否在线。');
+         setIsConnecting(false);
+         setConnectionMode('standby');
+         if (joinIntervalRef.current) clearInterval(joinIntervalRef.current);
+       } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'socket-closed') {
         setIsPeerDisconnected(true);
-      }
-       if (err.type === 'unavailable-id') {
-        // If the ID is taken, try to re-initialize without a specific ID
-        // This case is less likely if we let PeerJS server assign the ID
-        console.log("ID unavailable, re-initializing Peer to get a new ID.");
-        newPeer.destroy(); // ensure current peer is destroyed before creating a new one
-        initializePeer(config); // Re-initialize to get a server-assigned ID
       }
     });
     return newPeer;
@@ -168,9 +165,84 @@ export default function BreezeChatPage() {
     return () => {
       newPeer?.destroy();
       localStream?.getTracks().forEach(track => track.stop());
+      if (joinIntervalRef.current) clearInterval(joinIntervalRef.current);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [peerJSConfig]); // Re-initialize if peerJSConfig changes
+  }, [peerJSConfig]); 
+
+  // Room Logic
+  const handleRoomConnection = async (mode: 'create' | 'join', roomName: string) => {
+    if (!myPeerId || !myPeer) {
+      toast({ title: "Peer 未就绪", description: "正在连接到信令服务器，请稍候...", variant: "destructive" });
+      setConnectionMode(mode === 'create' ? 'creating' : 'joining');
+      return;
+    }
+    
+    setConnectionError(null);
+
+    if (mode === 'create') {
+      try {
+        setConnectionMode('created');
+        setIsConnecting(true);
+        const payload: RoomConnection = { peerId: myPeerId, createdAt: Date.now() };
+        // Post my Peer ID to the lobby under the room name.
+        await fetch(`${LOBBY_URL}${roomName}`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        toast({ title: "房间已创建", description: `房间 "${roomName}" 已创建，等待对方加入...` });
+        // The 'connection' event on the peer will handle the rest.
+      } catch (error) {
+        console.error("Failed to create room:", error);
+        toast({ title: "创建房间失败", description: "无法连接到房间服务。", variant: "destructive" });
+        setIsConnecting(false);
+        setConnectionMode('standby');
+      }
+    } else { // mode === 'join'
+      setIsConnecting(true);
+      setConnectionMode('polling');
+      toast({ title: "正在加入房间...", description: `正在查找房间 "${roomName}"...` });
+      
+      const pollForHost = async () => {
+        try {
+          const response = await fetch(`${LOBBY_URL}${roomName}`);
+          if (response.ok) {
+            const data: RoomConnection = await response.json();
+            if (data.peerId) {
+              if (joinIntervalRef.current) clearInterval(joinIntervalRef.current);
+              if (data.peerId === myPeerId) {
+                setConnectionError("不能加入自己创建的房间。");
+                toast({ title: "操作无效", description: "您似乎正在尝试加入自己创建的房间。", variant: "destructive" });
+                setIsConnecting(false);
+                setConnectionMode('standby');
+              } else {
+                handleConnect(data.peerId);
+              }
+              return;
+            }
+          }
+        } catch (error) {
+          console.error("Polling error:", error);
+        }
+      };
+
+      joinIntervalRef.current = setInterval(pollForHost, 3000); // Poll every 3 seconds
+      
+      // Timeout after 30 seconds
+      setTimeout(() => {
+        if (joinIntervalRef.current) {
+          clearInterval(joinIntervalRef.current);
+          if (!connectedRemotePeerId) {
+            toast({ title: "加入房间超时", description: "找不到对方，请检查房间名是否正确。", variant: "destructive" });
+            setIsConnecting(false);
+            setConnectionMode('standby');
+          }
+        }
+      }, 30000);
+
+      pollForHost(); // Immediate first check
+    }
+  };
 
 
   const handlePeerJSConfigChange = (newConfig: Partial<PeerJSConfig>) => {
@@ -182,11 +254,8 @@ export default function BreezeChatPage() {
     if (myPeer) {
       myPeer.destroy(); // Destroy the old peer instance
     }
-    // Re-initialize peer. This will trigger the useEffect due to peerJSConfig reference not changing,
-    // but it's better to call initializePeer directly or ensure a state change that triggers useEffect.
-    // For simplicity, directly calling initializePeer to ensure it runs.
-    setMyPeer(null); // Ensure old peer is cleared
-    setMyPeerId(null); // Clear old ID
+    setMyPeer(null); 
+    setMyPeerId(null);
     initializePeer(peerJSConfig);
   };
 
@@ -210,6 +279,7 @@ export default function BreezeChatPage() {
       setConnectionError(null);
       setConnection(conn);
       setConnectedRemotePeerId(conn.peer);
+      setConnectionMode('connected');
       lastConnectedRemoteIdRef.current = conn.peer;
       toast({ title: "聊天已连接", description: `已连接到 ${conn.peer}` });
       addMessage({
@@ -241,37 +311,31 @@ export default function BreezeChatPage() {
       addMessage({ type: 'system', content: `${conn.peer} 已断开连接。`});
       setConnectedRemotePeerId(null);
       setConnection(null);
-      lastConnectedRemoteIdRef.current = null; 
-      // Optionally, try to re-establish connection if the peer was dropped unexpectedly
-      // This is complex due to not knowing if it was intentional.
-      // For now, we let the user re-initiate.
+      setConnectionMode('standby');
+      lastConnectedRemoteIdRef.current = null;
     });
 
     conn.on('error', (err) => {
       console.error('Connection error with peer:', conn.peer, err);
       setConnectionError(`与 ${conn.peer} 连接错误: ${err.message}`);
       toast({ title: "连接错误", description: `与 ${conn.peer} 的连接发生错误: ${err.message}`, variant: "destructive"});
+      setConnectionMode('standby');
     });
   };
 
-  const handleConnect = (remoteId: string, peerInstance?: Peer | null) => {
-    const currentPeer = peerInstance || myPeer;
-    if (!currentPeer || !remoteId) {
+  const handleConnect = (remoteId: string) => {
+    if (!myPeer || !remoteId) {
       setConnectionError("Peer 对象未初始化或远程 ID 为空。");
       return;
     }
-    if (remoteId === myPeerId) {
-      setConnectionError("不能连接到自己。");
-      toast({ title: "操作无效", description: "不能连接到您自己的 Peer ID。", variant: "destructive"});
-      return;
-    }
-
-    console.log(`Attempting to connect to: ${remoteId} with peer: ${currentPeer.id}`);
+    
+    console.log(`Attempting to connect to: ${remoteId} with peer: ${myPeer.id}`);
     setIsConnecting(true);
     setConnectionError(null);
+    setConnectionMode('connecting');
 
     try {
-      const conn = currentPeer.connect(remoteId, { reliable: true });
+      const conn = myPeer.connect(remoteId, { reliable: true });
       if (!conn) {
           throw new Error("Failed to initiate connection. Peer.connect() returned undefined.");
       }
@@ -279,6 +343,7 @@ export default function BreezeChatPage() {
     } catch (error: any) {
         console.error("Error during connection attempt:", error);
         setIsConnecting(false);
+        setConnectionMode('standby');
         setConnectionError(`连接失败: ${error.message}`);
         toast({ title: "连接失败", description: error.message, variant: "destructive"});
     }
@@ -287,8 +352,12 @@ export default function BreezeChatPage() {
   const handleDisconnect = () => {
     if (connection) {
       connection.close(); // This will trigger 'close' event on both sides
+    } else {
+        setConnectionMode('standby');
+        setIsConnecting(false);
+        if (joinIntervalRef.current) clearInterval(joinIntervalRef.current);
     }
-    // Resetting state is handled by the 'close' event handler
+    // Resetting state is handled by the 'close' event handler or here for cancelling
   };
 
   const handleSendMessage = (text: string) => {
@@ -466,8 +535,8 @@ export default function BreezeChatPage() {
       <div className="w-full sm:w-1/3 lg:w-1/4 xl:w-1/5 flex-shrink-0">
         <ConnectionPanel
           myPeerId={myPeerId}
-          connectedRemotePeerId={connectedRemotePeerId}
-          onConnect={(remoteId) => handleConnect(remoteId)}
+          connectionMode={connectionMode}
+          onRoomConnect={handleRoomConnection}
           onDisconnect={handleDisconnect}
           isConnecting={isConnecting}
           connectionError={connectionError}
@@ -475,6 +544,7 @@ export default function BreezeChatPage() {
           onPeerJSConfigChange={handlePeerJSConfigChange}
           onReconnectPeer={handleReconnectPeer}
           isPeerDisconnected={isPeerDisconnected}
+          connectedRemotePeerId={connectedRemotePeerId}
         />
       </div>
       <div className="flex-grow h-full min-w-0">
@@ -507,5 +577,3 @@ export default function BreezeChatPage() {
     </div>
   );
 }
-
-    

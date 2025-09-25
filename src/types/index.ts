@@ -33,3 +33,11 @@ export interface PeerJSConfig {
   secure?: boolean;
   key?: string; // if using a specific API key for a PeerServer
 }
+
+// For Room-based connection
+export interface RoomConnection {
+  peerId: string;
+  createdAt: number;
+}
+
+export type ConnectionMode = 'standby' | 'creating' | 'created' | 'joining' | 'polling' | 'connecting' | 'connected';
