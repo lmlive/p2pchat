@@ -14,17 +14,6 @@ import { v4 as uuidv4 } from 'uuid';
 // This is not secure and is only for demonstration purposes.
 const LOBBY_URL = "https://pplpushing.com/breezechat-lobby/";
 
-// Helper function to generate a more human-readable-like ID (example)
-const generateReadableId = () => {
-  const adjectives = ["快", "蓝", "轻", "友善", "安静"];
-  const nouns = ["猫", "狗", "鸟", "云", "星"];
-  const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
-  const noun = nouns[Math.floor(Math.random() * nouns.length)];
-  const num = Math.floor(Math.random() * 100);
-  return `${adj}${noun}${num}`;
-};
-
-
 export default function BreezeChatPage() {
   const { toast } = useToast();
 
@@ -185,13 +174,16 @@ export default function BreezeChatPage() {
         setConnectionMode('created');
         setIsConnecting(true);
         const payload: RoomConnection = { peerId: myPeerId, createdAt: Date.now() };
-        // Post my Peer ID to the lobby under the room name.
+        // Use PUT method which is more likely to be accepted by this public service
         await fetch(`${LOBBY_URL}${roomName}`, {
-          method: 'POST',
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
           body: JSON.stringify(payload),
         });
         toast({ title: "房间已创建", description: `房间 "${roomName}" 已创建，等待对方加入...` });
-        // The 'connection' event on the peer will handle the rest.
+        // The 'connection' event on the peer will handle the rest for the host.
       } catch (error) {
         console.error("Failed to create room:", error);
         toast({ title: "创建房间失败", description: "无法连接到房间服务。", variant: "destructive" });
@@ -223,6 +215,7 @@ export default function BreezeChatPage() {
           }
         } catch (error) {
           console.error("Polling error:", error);
+          // Don't show toast here to avoid spamming the user on every poll failure
         }
       };
 
@@ -577,3 +570,5 @@ export default function BreezeChatPage() {
     </div>
   );
 }
+
+    
