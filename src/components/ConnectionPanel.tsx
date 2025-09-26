@@ -1,18 +1,18 @@
 
 "use client";
 
-import type React from 'react';
-import { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Copy, Settings2, Zap, WifiOff, RefreshCw, LogOut, Swords, PlusCircle, ArrowRight, Loader2 } from 'lucide-react';
+import { Copy, Settings2, Zap, WifiOff, RefreshCw, LogOut, Swords, PlusCircle, ArrowRight, Loader2, QrCode } from 'lucide-react';
 import type { PeerJSConfig, ConnectionMode } from '@/types';
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import QRCode from "react-qr-code";
 
 
 const generateRoomName = () => {
@@ -54,6 +54,29 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
   const { toast } = useToast();
   const [roomNameInput, setRoomNameInput] = useState('');
   const [showConfig, setShowConfig] = useState(false);
+  const [qrCodeUrl, setQrCodeUrl] = useState('');
+
+  useEffect(() => {
+    // If the room is created, generate the QR code URL.
+    if (connectionMode === 'created' && myPeerId && typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', myPeerId);
+      setQrCodeUrl(url.toString());
+    } else {
+      setQrCodeUrl('');
+    }
+  }, [connectionMode, myPeerId]);
+  
+  // Effect to auto-fill input from URL on load
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const roomFromUrl = urlParams.get('room');
+      if (roomFromUrl && connectionMode === 'standby') {
+        setRoomNameInput(roomFromUrl);
+      }
+    }
+  }, [connectionMode]);
 
   const handleCopyToClipboard = (textToCopy: string | null) => {
     if (textToCopy) {
@@ -73,7 +96,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
     switch (connectionMode) {
       case 'standby': return <Badge variant="outline">待机中</Badge>;
       case 'creating': return <Badge variant="secondary"><Loader2 className="mr-2 h-3 w-3 animate-spin" />正在创建...</Badge>;
-      case 'created': return <Badge variant="secondary">等待加入...</Badge>;
+      case 'created': return <Badge color="teal" variant="secondary"><QrCode className="mr-2 h-3 w-3"/>等待加入...</Badge>;
       case 'joining': return <Badge variant="secondary"><Loader2 className="mr-2 h-3 w-3 animate-spin" />准备加入...</Badge>;
       case 'connecting': return <Badge variant="secondary"><Loader2 className="mr-2 h-3 w-3 animate-spin" />正在连接...</Badge>;
       case 'connected': return <Badge variant="success"><Zap className="mr-2 h-3 w-3"/>已连接</Badge>;
@@ -116,7 +139,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
     if (connectionMode === 'created') {
         return (
             <div className="space-y-4 text-center">
-                <p className="text-sm text-muted-foreground">房间已创建！分享下面的房间名给您的朋友：</p>
+                <p className="text-sm text-muted-foreground">房间已创建！分享房间名或让朋友扫描二维码加入：</p>
                 <div 
                     className="flex items-center justify-center gap-2 p-3 rounded-md bg-muted cursor-pointer hover:bg-muted/80"
                     onClick={() => handleCopyToClipboard(myPeerId)}
@@ -124,7 +147,18 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
                     <span className="font-mono text-lg font-semibold text-primary break-all">{myPeerId}</span>
                     <Copy className="h-4 w-4 text-muted-foreground"/>
                 </div>
-                <p className="text-xs text-muted-foreground">正在等待对方加入...</p>
+                
+                {qrCodeUrl && (
+                  <div className="bg-white p-4 rounded-lg flex justify-center">
+                    <QRCode
+                      value={qrCodeUrl}
+                      size={160}
+                      level="M"
+                      viewBox={`0 0 160 160`}
+                    />
+                  </div>
+                )}
+                
                 <Button onClick={onDisconnect} variant="outline" className="w-full">取消</Button>
             </div>
         )
@@ -275,5 +309,3 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({
     </Card>
   );
 };
-
-    

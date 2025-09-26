@@ -10,7 +10,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Paperclip, SendHorizontal, Phone, Video, Mic, Square, UserCircle2, AlertTriangle, CheckCircle2, PlayCircle, PauseCircle } from 'lucide-react';
+import { Paperclip, SendHorizontal, Phone, Video, Mic, Square, UserCircle2, AlertTriangle, CheckCircle2, PlayCircle, PauseCircle, Wind } from 'lucide-react';
 import type { Message } from '@/types';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { useToast } from "@/hooks/use-toast";
@@ -34,7 +34,7 @@ const getInitials = (name: string | undefined) => {
   if (names.length > 1) {
     return `${names[0][0]}${names[names.length - 1][0]}`.toUpperCase();
   }
-  return names[0].substring(0, 2).toUpperCase();
+  return name.substring(0, 2).toUpperCase();
 };
 
 const formatAudioDuration = (totalSeconds?: number) => {
@@ -125,7 +125,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         }
       }, 1000);
       toast({ title: "录音已开始", description: "现在可以开始说话了。" });
-    } catch (err) {
+    } catch (err) => {
       console.error("Error starting recording:", err);
       toast({ title: "录音错误", description: "无法启动录音，请检查麦克风权限。", variant: "destructive" });
       setIsRecording(false);
@@ -236,13 +236,15 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
   if (!connectedRemotePeerId) {
     return (
-      <Card className="h-full flex flex-col items-center justify-center text-center">
+      <Card className="h-full flex flex-col items-center justify-center text-center bg-muted/20 border-dashed">
         <CardHeader>
-          <UserCircle2 className="h-16 w-16 mx-auto text-muted-foreground" />
-          <CardTitle>无活动聊天</CardTitle>
+          <div className="mx-auto bg-background p-4 rounded-full">
+            <Wind className="h-12 w-12 text-primary" />
+          </div>
+          <CardTitle className="mt-4">欢迎使用 BreezeChat</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-muted-foreground">在左侧连接到一个 Peer 开始聊天。</p>
+          <p className="text-muted-foreground">在左侧创建或加入一个房间，<br />即可开始安全、匿名的 P2P 聊天。</p>
         </CardContent>
       </Card>
     );
@@ -391,5 +393,3 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     </Card>
   );
 };
-
-    

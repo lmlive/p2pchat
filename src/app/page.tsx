@@ -182,6 +182,24 @@ export default function BreezeChatPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [peerJSConfig]); 
 
+  // Auto-join from URL parameter
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const roomFromUrl = urlParams.get('room');
+      
+      if (roomFromUrl && myPeerId && connectionMode === 'standby') {
+        console.log(`Auto-joining room "${roomFromUrl}" from URL parameter.`);
+        handleRoomConnection('join', roomFromUrl);
+        
+        // Optional: Clean up the URL
+        const nextUrl = window.location.pathname;
+        window.history.replaceState({}, document.title, nextUrl);
+      }
+    }
+  }, [myPeerId, connectionMode]); // Re-run when peer is ready
+
+
   // Room Logic
   const handleRoomConnection = (mode: 'create' | 'join', roomName: string) => {
     setConnectionError(null);
@@ -541,7 +559,3 @@ export default function BreezeChatPage() {
     </div>
   );
 }
-
-    
-
-    
