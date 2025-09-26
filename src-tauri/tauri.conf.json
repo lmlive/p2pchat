@@ -3,7 +3,7 @@
     "beforeDevCommand": "pnpm dev",
     "beforeBuildCommand": "pnpm build",
     "devUrl": "http://localhost:9002",
-    "frontendDist": "../out"
+    "frontendDist": "__SUBCOMMAND_ARGV_0_PARENT__/out"
   },
   "identifier": "com.tauri.breezechat",
   "app": {
