@@ -125,7 +125,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         }
       }, 1000);
       toast({ title: "录音已开始", description: "现在可以开始说话了。" });
-    } catch (err) => {
+    } catch (err) {
       console.error("Error starting recording:", err);
       toast({ title: "录音错误", description: "无法启动录音，请检查麦克风权限。", variant: "destructive" });
       setIsRecording(false);
